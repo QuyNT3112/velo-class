@@ -1,0 +1,147 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: veloclass-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-veloclass}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-veloclass_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-veloclass_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U veloclass -d veloclass_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: veloclass-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    container_name: veloclass-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-veloclass_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-veloclass_minio_secret}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.4
+    container_name: veloclass-redpanda
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp=1
+      - --memory=512M
+      - --reserve-memory=0M
+      - --node-id=0
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+    ports:
+      - "19092:19092"
+      - "9644:9644"
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+
+  de-consumer:
+    build:
+      context: ./services/de_consumer
+      dockerfile: Dockerfile
+    container_name: veloclass-de-consumer
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      LAKE_BACKEND: minio
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-veloclass_minio}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-veloclass_minio_secret}
+      LAKE_LOCAL_PATH: /app/data_lake
+    volumes:
+      - lake_data:/app/data_lake
+    depends_on:
+      - redpanda
+      - minio
+
+  backend-python:
+    build:
+      context: ./backend-python
+      dockerfile: Dockerfile
+    container_name: veloclass-python
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-veloclass}:${POSTGRES_PASSWORD:-veloclass_secret}@postgres:5432/${POSTGRES_DB:-veloclass_db}
+      REDIS_URL: redis://redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      LAKE_LOCAL_PATH: /app/data_lake
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-super-secret-veloclass-jwt-key-change-in-prod}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      LOCAL_STORAGE_PATH: /app/storage
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-veloclass_minio}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-veloclass_minio_secret}
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8000:8000"
+    volumes:
+      - python_storage:/app/storage
+      - lake_data:/app/data_lake
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  backend-node:
+    build:
+      context: ./backend-node
+      dockerfile: Dockerfile
+    container_name: veloclass-node
+    environment:
+      PORT: 4000
+      REDIS_URL: redis://redis:6379
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-super-secret-veloclass-jwt-key-change-in-prod}
+      CORS_ORIGIN: http://localhost:3000
+    ports:
+      - "4000:4000"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: veloclass-frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+      NEXT_PUBLIC_SOCKET_URL: http://localhost:4000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend-python
+      - backend-node
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  redpanda_data:
+  python_storage:
+  lake_data:

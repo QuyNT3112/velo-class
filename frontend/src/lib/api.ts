@@ -1,0 +1,131 @@
+import type {
+  ClassAnalytics,
+  Classroom,
+  DocumentComment,
+  DocumentItem,
+  LeaderboardEntry,
+  Quiz,
+  QuizSubmission,
+  TokenResponse,
+  UserRole,
+} from '@/types';
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  token?: string | null
+): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(errBody.detail || `Request failed (${res.status})`);
+  }
+  return (await res.json()) as T;
+}
+
+export const api = {
+  register: (email: string, full_name: string, password: string, role: UserRole) =>
+    request<TokenResponse>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ email, full_name, password, role }),
+    }),
+
+  login: (email: string, password: string) =>
+    request<TokenResponse>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+
+  listClassrooms: (token: string) => request<Classroom[]>('/classrooms', {}, token),
+
+  createClassroom: (token: string, title: string, description: string) =>
+    request<Classroom>(
+      '/classrooms',
+      { method: 'POST', body: JSON.stringify({ title, description }) },
+      token
+    ),
+
+  joinClassroom: (token: string, invite_code: string) =>
+    request<Classroom>(
+      '/classrooms/join',
+      { method: 'POST', body: JSON.stringify({ invite_code }) },
+      token
+    ),
+
+  listQuizzes: (token: string, classroomId: string) =>
+    request<Quiz[]>(`/quizzes/classroom/${classroomId}`, {}, token),
+
+  uploadTexQuiz: (
+    token: string,
+    classroomId: string,
+    file: File,
+    title: string,
+    mode: 'LIVE' | 'HOMEWORK',
+    timeLimitSeconds: number
+  ) => {
+    const form = new FormData();
+    form.append('classroom_id', classroomId);
+    form.append('title', title);
+    form.append('mode', mode);
+    form.append('time_limit_seconds', String(timeLimitSeconds));
+    form.append('file', file);
+    return request<Quiz>('/quizzes/upload', { method: 'POST', body: form }, token);
+  },
+
+  submitQuiz: (token: string, quizId: string, answers: Record<string, string>) =>
+    request<QuizSubmission>(
+      `/quizzes/${quizId}/submit`,
+      { method: 'POST', body: JSON.stringify({ answers }) },
+      token
+    ),
+
+  getLeaderboard: (token: string, quizId: string) =>
+    request<LeaderboardEntry[]>(`/quizzes/${quizId}/leaderboard`, {}, token),
+
+  listDocuments: (token: string, classroomId: string) =>
+    request<DocumentItem[]>(`/documents/classroom/${classroomId}`, {}, token),
+
+  uploadDocument: (token: string, classroomId: string, title: string, moduleName: string, file: File) => {
+    const form = new FormData();
+    form.append('classroom_id', classroomId);
+    form.append('title', title);
+    form.append('module_name', moduleName);
+    form.append('file', file);
+    return request<DocumentItem>('/documents/upload', { method: 'POST', body: form }, token);
+  },
+
+  getDocumentDownloadUrl: (documentId: string) => `${API_BASE}/documents/${documentId}/download`,
+
+  listComments: (token: string, documentId: string) =>
+    request<DocumentComment[]>(`/documents/${documentId}/comments`, {}, token),
+
+  createComment: (token: string, documentId: string, content: string, parentId?: string) =>
+    request<DocumentComment>(
+      `/documents/${documentId}/comments`,
+      { method: 'POST', body: JSON.stringify({ content, parent_id: parentId ?? null }) },
+      token
+    ),
+
+  upvoteComment: (token: string, commentId: string) =>
+    request<DocumentComment>(`/documents/comments/${commentId}/upvote`, { method: 'POST' }, token),
+
+  verifyComment: (token: string, commentId: string, verified: boolean) =>
+    request<DocumentComment>(
+      `/documents/comments/${commentId}/verify?verified=${verified}`,
+      { method: 'POST' },
+      token
+    ),
+
+  getClassAnalytics: (token: string, classId: string) =>
+    request<ClassAnalytics>(`/analytics/class/${classId}`, {}, token),
+};

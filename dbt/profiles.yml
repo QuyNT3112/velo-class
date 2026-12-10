@@ -1,0 +1,7 @@
+veloclass_duckdb:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('VELOCLASS_DUCKDB_PATH', '../data_lake/veloclass_lakehouse.duckdb') }}"
+      threads: 4

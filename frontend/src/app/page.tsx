@@ -1,0 +1,419 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { io, type Socket } from 'socket.io-client';
+import {
+  BarChart3,
+  BookOpen,
+  FileText,
+  GraduationCap,
+  LogOut,
+  Moon,
+  Plus,
+  Sun,
+  Video,
+} from 'lucide-react';
+import { api } from '@/lib/api';
+import { useAuthStore } from '@/store/useAuthStore';
+import { useClassroomStore } from '@/store/useClassroomStore';
+import { ClassroomStage } from '@/features/classroom/ClassroomStage';
+import { DualChatPanel } from '@/features/classroom/DualChatPanel';
+import { QuizEngine } from '@/features/quiz/QuizEngine';
+import { DocumentHub } from '@/features/documents/DocumentHub';
+import { InstructorInsights } from '@/features/analytics/InstructorInsights';
+import type {
+  ActivePoll,
+  CanvasStroke,
+  ChatMessage,
+  Classroom,
+  HandRaiseItem,
+  Participant,
+  UserRole,
+} from '@/types';
+
+const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:4000';
+
+export default function HomePage() {
+  const { user, accessToken, setSession, logout } = useAuthStore();
+  const roomStore = useClassroomStore();
+
+  const [darkMode, setDarkMode] = useState(false);
+  const [authMode, setAuthMode] = useState<'LOGIN' | 'REGISTER'>('LOGIN');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [role, setRole] = useState<UserRole>('INSTRUCTOR');
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const [classrooms, setClassrooms] = useState<Classroom[]>([]);
+  const [activeClassroom, setActiveClassroom] = useState<Classroom | null>(null);
+  const [activeTab, setActiveTab] = useState<'CLASSROOM' | 'QUIZZES' | 'DOCUMENTS' | 'ANALYTICS'>('CLASSROOM');
+
+  const [newClassTitle, setNewClassTitle] = useState('');
+  const [joinCode, setJoinCode] = useState('');
+  const [socket, setSocket] = useState<Socket | null>(null);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+  }, [darkMode]);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    api.listClassrooms(accessToken).then(setClassrooms).catch(() => {});
+  }, [accessToken]);
+
+  // Connect Socket.io when entering an active classroom
+  useEffect(() => {
+    if (!activeClassroom || !user) return;
+    const sock = io(SOCKET_URL, { transports: ['websocket'] });
+    setSocket(sock);
+
+    sock.on('connect', () => {
+      sock.emit('room:join', {
+        roomId: activeClassroom.id,
+        user: { userId: user.id, fullName: user.full_name, role: user.role },
+      });
+    });
+
+    sock.on(
+      'room:state',
+      (state: {
+        participants: Participant[];
+        strokes: CanvasStroke[];
+        allowStudentDraw: boolean;
+        handRaiseQueue: HandRaiseItem[];
+        activePoll: ActivePoll | null;
+      }) => {
+        roomStore.setParticipants(state.participants);
+        roomStore.setStrokes(state.strokes);
+        roomStore.setAllowStudentDraw(state.allowStudentDraw);
+        roomStore.setHandRaiseQueue(state.handRaiseQueue);
+        roomStore.setActivePoll(state.activePoll);
+      }
+    );
+
+    sock.on('room:participant-joined', (p: Participant) => roomStore.addParticipant(p));
+    sock.on('room:participant-left', ({ socketId }: { socketId: string }) =>
+      roomStore.removeParticipant(socketId)
+    );
+    sock.on('canvas:stroke', (stroke: CanvasStroke) => roomStore.addStroke(stroke));
+    sock.on('canvas:sync', ({ strokes }: { strokes: CanvasStroke[] }) =>
+      roomStore.setStrokes(strokes)
+    );
+    sock.on('canvas:cleared', () => roomStore.setStrokes([]));
+    sock.on('canvas:permission-updated', ({ allowStudentDraw }: { allowStudentDraw: boolean }) =>
+      roomStore.setAllowStudentDraw(allowStudentDraw)
+    );
+    sock.on('chat:public', (msg: ChatMessage) => roomStore.addPublicMessage(msg));
+    sock.on('chat:private', (msg: ChatMessage) => roomStore.addPrivateMessage(msg, user.id));
+    sock.on('hand:queue-updated', (q: HandRaiseItem[]) => roomStore.setHandRaiseQueue(q));
+    sock.on('poll:updated', (poll: ActivePoll) => roomStore.setActivePoll(poll));
+    sock.on('poll:closed', () => roomStore.setActivePoll(null));
+    sock.on('breakout:announcement', ({ message }: { message: string }) =>
+      roomStore.setBreakoutAnnouncement(message)
+    );
+    sock.on('reaction:received', (r: { id: string; userId: string; fullName: string; emoji: string }) => {
+      roomStore.addReaction({ ...r, xPercent: 15 + Math.random() * 70 });
+      setTimeout(() => roomStore.removeReaction(r.id), 2500);
+    });
+
+    return () => {
+      sock.emit('room:leave');
+      sock.disconnect();
+      roomStore.resetRoom();
+      setSocket(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeClassroom?.id, user?.id]);
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    try {
+      const res =
+        authMode === 'LOGIN'
+          ? await api.login(email, password)
+          : await api.register(email, fullName, password, role);
+      setSession(res.user, res.access_token, res.refresh_token);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Authentication failed');
+    }
+  };
+
+  const handleCreateClassroom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accessToken || !newClassTitle.trim()) return;
+    const created = await api.createClassroom(accessToken, newClassTitle.trim(), 'Live VeloClass Room');
+    setClassrooms((prev) => [created, ...prev]);
+    setNewClassTitle('');
+  };
+
+  const handleJoinClassroom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accessToken || !joinCode.trim()) return;
+    const joined = await api.joinClassroom(accessToken, joinCode.trim());
+    setClassrooms((prev) => (prev.some((c) => c.id === joined.id) ? prev : [joined, ...prev]));
+    setJoinCode('');
+  };
+
+  if (!user || !accessToken) {
+    return (
+      <div className="flex min-h-screen items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-6 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <GraduationCap className="h-7 w-7 text-indigo-600" />
+              <span className="text-xl font-extrabold tracking-tight">VeloClass</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDarkMode(!darkMode)}
+              className="rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800"
+              aria-label="Toggle theme"
+            >
+              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+          </div>
+
+          <div className="mb-5 flex rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+            <button
+              type="button"
+              onClick={() => setAuthMode('LOGIN')}
+              className={`flex-1 rounded-md py-1.5 text-xs font-semibold ${
+                authMode === 'LOGIN' ? 'bg-white shadow dark:bg-slate-900' : ''
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => setAuthMode('REGISTER')}
+              className={`flex-1 rounded-md py-1.5 text-xs font-semibold ${
+                authMode === 'REGISTER' ? 'bg-white shadow dark:bg-slate-900' : ''
+              }`}
+            >
+              Create Account
+            </button>
+          </div>
+
+          {authError && (
+            <div className="mb-4 rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+              {authError}
+            </div>
+          )}
+
+          <form onSubmit={handleAuthSubmit} className="space-y-3">
+            {authMode === 'REGISTER' && (
+              <>
+                <input
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Full Name"
+                  className="w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
+                />
+                <select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as UserRole)}
+                  className="w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                >
+                  <option value="INSTRUCTOR">Instructor (Teacher)</option>
+                  <option value="STUDENT">Student</option>
+                </select>
+              </>
+            )}
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Email address"
+              className="w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
+            />
+            <input
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Password (min 6 chars)"
+              className="w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
+            />
+            <button
+              type="submit"
+              className="w-full rounded-lg bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+            >
+              {authMode === 'LOGIN' ? 'Sign In to VeloClass' : 'Register & Enter'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen">
+      {/* Top Navbar */}
+      <header className="border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+        <div className="mx-auto flex max-w-7xl items-center justify-between">
+          <div className="flex items-center gap-3">
+            <GraduationCap className="h-6 w-6 text-indigo-600" />
+            <span className="text-lg font-extrabold">VeloClass</span>
+            {activeClassroom && (
+              <span className="rounded-full bg-indigo-100 px-3 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                {activeClassroom.title} • Code: {activeClassroom.invite_code}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            {activeClassroom && (
+              <div className="flex rounded-lg bg-slate-100 p-1 text-xs font-semibold dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('CLASSROOM')}
+                  className={`flex items-center gap-1 rounded-md px-3 py-1 ${
+                    activeTab === 'CLASSROOM' ? 'bg-white shadow dark:bg-slate-900' : ''
+                  }`}
+                >
+                  <Video className="h-3.5 w-3.5" /> Live Room
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('QUIZZES')}
+                  className={`flex items-center gap-1 rounded-md px-3 py-1 ${
+                    activeTab === 'QUIZZES' ? 'bg-white shadow dark:bg-slate-900' : ''
+                  }`}
+                >
+                  <BookOpen className="h-3.5 w-3.5" /> LaTeX Quizzes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('DOCUMENTS')}
+                  className={`flex items-center gap-1 rounded-md px-3 py-1 ${
+                    activeTab === 'DOCUMENTS' ? 'bg-white shadow dark:bg-slate-900' : ''
+                  }`}
+                >
+                  <FileText className="h-3.5 w-3.5" /> Documents
+                </button>
+                {user.role === 'INSTRUCTOR' && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('ANALYTICS')}
+                    className={`flex items-center gap-1 rounded-md px-3 py-1 ${
+                      activeTab === 'ANALYTICS' ? 'bg-white shadow dark:bg-slate-900' : ''
+                    }`}
+                  >
+                    <BarChart3 className="h-3.5 w-3.5" /> Insights
+                  </button>
+                )}
+              </div>
+            )}
+
+            <span className="text-xs text-slate-500">
+              {user.full_name} ({user.role})
+            </span>
+            <button
+              type="button"
+              onClick={() => setDarkMode(!darkMode)}
+              className="rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+              aria-label="Toggle theme"
+            >
+              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveClassroom(null);
+                logout();
+              }}
+              className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+              aria-label="Logout"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl p-4">
+        {!activeClassroom ? (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h1 className="text-xl font-bold">Your Classrooms</h1>
+              {user.role === 'INSTRUCTOR' ? (
+                <form onSubmit={handleCreateClassroom} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newClassTitle}
+                    onChange={(e) => setNewClassTitle(e.target.value)}
+                    placeholder="New classroom title..."
+                    className="rounded-lg border border-slate-300 bg-transparent px-3 py-1.5 text-sm dark:border-slate-700"
+                  />
+                  <button
+                    type="submit"
+                    className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-sm font-semibold text-white"
+                  >
+                    <Plus className="h-4 w-4" /> Create
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleJoinClassroom} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={joinCode}
+                    onChange={(e) => setJoinCode(e.target.value)}
+                    placeholder="Enter invite code..."
+                    className="rounded-lg border border-slate-300 bg-transparent px-3 py-1.5 text-sm dark:border-slate-700"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-sm font-semibold text-white"
+                  >
+                    Join Class
+                  </button>
+                </form>
+              )}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {classrooms.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <div>
+                    <h2 className="text-base font-bold">{c.title}</h2>
+                    <p className="mt-1 text-xs text-slate-500">Invite Code: {c.invite_code}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveClassroom(c)}
+                    className="mt-4 rounded-lg bg-indigo-600 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    Enter Classroom
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : activeTab === 'CLASSROOM' ? (
+          <div className="grid gap-4 lg:grid-cols-4">
+            <div className="lg:col-span-3">
+              <ClassroomStage roomId={activeClassroom.id} currentUser={user} socket={socket} />
+            </div>
+            <div className="h-[620px]">
+              <DualChatPanel roomId={activeClassroom.id} currentUser={user} socket={socket} />
+            </div>
+          </div>
+        ) : activeTab === 'QUIZZES' ? (
+          <QuizEngine classroomId={activeClassroom.id} token={accessToken} currentUser={user} />
+        ) : activeTab === 'DOCUMENTS' ? (
+          <DocumentHub classroomId={activeClassroom.id} token={accessToken} currentUser={user} />
+        ) : (
+          <InstructorInsights classroomId={activeClassroom.id} token={accessToken} />
+        )}
+      </main>
+    </div>
+  );
+}

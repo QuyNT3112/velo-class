@@ -1,0 +1,86 @@
+version: 2
+
+models:
+  - name: dim_users
+    columns:
+      - name: user_id
+        tests:
+          - unique
+          - not_null
+
+  - name: dim_classes
+    columns:
+      - name: class_id
+        tests:
+          - unique
+          - not_null
+
+  - name: dim_quizzes
+    columns:
+      - name: quiz_id
+        tests:
+          - unique
+          - not_null
+
+  - name: dim_dates
+    columns:
+      - name: date_day
+        tests:
+          - unique
+          - not_null
+
+  - name: fact_attendance_sessions
+    columns:
+      - name: attendance_session_sk
+        tests:
+          - unique
+          - not_null
+      - name: user_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_users')
+              field: user_id
+      - name: class_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_classes')
+              field: class_id
+      - name: date_day
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_dates')
+              field: date_day
+      - name: engagement_score
+        tests:
+          - not_null
+
+  - name: fact_quiz_responses
+    columns:
+      - name: response_sk
+        tests:
+          - unique
+          - not_null
+      - name: class_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_classes')
+              field: class_id
+      - name: quiz_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_quizzes')
+              field: quiz_id
+      - name: date_day
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_dates')
+              field: date_day
+      - name: question_difficulty_index
+        tests:
+          - not_null

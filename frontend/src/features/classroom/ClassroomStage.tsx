@@ -1,0 +1,413 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import type { Socket } from 'socket.io-client';
+import {
+  BarChart2,
+  Hand,
+  Mic,
+  MicOff,
+  MonitorUp,
+  Radio,
+  Users2,
+  Video,
+  VideoOff,
+} from 'lucide-react';
+import { AnnotationCanvas } from './AnnotationCanvas';
+import { useClassroomStore } from '@/store/useClassroomStore';
+import type { User } from '@/types';
+
+interface ClassroomStageProps {
+  roomId: string;
+  currentUser: User;
+  socket: Socket | null;
+}
+
+const STICKERS = ['👍', '❤️', '🎉', '❓', '👏', '🔥'];
+
+export function ClassroomStage({ roomId, currentUser, socket }: ClassroomStageProps) {
+  const {
+    participants,
+    reactions,
+    handRaiseQueue,
+    activePoll,
+    breakoutAnnouncement,
+  } = useClassroomStore();
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+
+  const [audioOn, setAudioOn] = useState(true);
+  const [videoOn, setVideoOn] = useState(false);
+  const [screenSharing, setScreenSharing] = useState(false);
+  const [shareSurface, setShareSurface] = useState<'monitor' | 'window' | 'browser'>('monitor');
+  const [shareSystemAudio, setShareSystemAudio] = useState(true);
+  const [handRaised, setHandRaised] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState('Do you understand this derivation?');
+
+  useEffect(() => {
+    return () => {
+      localStreamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  const toggleCamera = async () => {
+    if (!videoOn) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: audioOn });
+        localStreamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+        setVideoOn(true);
+        socket?.emit('media:toggle', { roomId, videoEnabled: true, audioEnabled: audioOn });
+      } catch {
+        // Camera unavailable in headless/no-cam environments
+      }
+    } else {
+      localStreamRef.current?.getVideoTracks().forEach((t) => t.stop());
+      if (videoRef.current && !screenSharing) {
+        videoRef.current.srcObject = null;
+      }
+      setVideoOn(false);
+      socket?.emit('media:toggle', { roomId, videoEnabled: false });
+    }
+  };
+
+  const toggleMic = () => {
+    const next = !audioOn;
+    localStreamRef.current?.getAudioTracks().forEach((t) => {
+      t.enabled = next;
+    });
+    setAudioOn(next);
+    socket?.emit('media:toggle', { roomId, audioEnabled: next });
+  };
+
+  const toggleScreenShare = async () => {
+    if (!screenSharing) {
+      try {
+        const displayMediaOptions: DisplayMediaStreamOptions & {
+          video: MediaTrackConstraints & { displaySurface?: string };
+        } = {
+          video: { displaySurface: shareSurface },
+          audio: shareSystemAudio,
+        };
+        const stream = await navigator.mediaDevices.getDisplayMedia(displayMediaOptions);
+        localStreamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+        stream.getVideoTracks()[0].onended = () => {
+          setScreenSharing(false);
+          socket?.emit('screen:share-stop', { roomId });
+        };
+        setScreenSharing(true);
+        socket?.emit('screen:share-start', { roomId, surfaceType: shareSurface });
+      } catch {
+        // User cancelled screen picker
+      }
+    } else {
+      localStreamRef.current?.getTracks().forEach((t) => t.stop());
+      if (videoRef.current) videoRef.current.srcObject = null;
+      setScreenSharing(false);
+      socket?.emit('screen:share-stop', { roomId });
+    }
+  };
+
+  const toggleRecording = () => {
+    if (!isRecording && localStreamRef.current) {
+      const chunks: BlobPart[] = [];
+      const recorder = new MediaRecorder(localStreamRef.current);
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `veloclass-${roomId}-${Date.now()}.webm`;
+        a.click();
+      };
+      recorder.start();
+      recorderRef.current = recorder;
+      setIsRecording(true);
+    } else if (recorderRef.current) {
+      recorderRef.current.stop();
+      recorderRef.current = null;
+      setIsRecording(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      {breakoutAnnouncement && (
+        <div className="rounded-lg border border-amber-400 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+          Instructor Broadcast: {breakoutAnnouncement}
+        </div>
+      )}
+
+      {/* Main Stage: Video / Screen Share + Synchronized Canvas Overlay */}
+      <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-xl">
+        <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-contain" />
+
+        {!videoOn && !screenSharing && (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-slate-400">
+            <p className="text-sm font-medium">Interactive Whiteboard &amp; Screen Stage</p>
+            <p className="mt-1 text-xs text-slate-500">
+              Draw directly on the board or share Screen / Window / Browser Tab
+            </p>
+          </div>
+        )}
+
+        <AnnotationCanvas roomId={roomId} userRole={currentUser.role} socket={socket} />
+
+        {/* Floating Animated Sticker Reactions */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          {reactions.map((r) => (
+            <div
+              key={r.id}
+              style={{ left: `${r.xPercent}%` }}
+              className="animate-bounce absolute bottom-16 flex flex-col items-center"
+            >
+              <span className="text-3xl drop-shadow">{r.emoji}</span>
+              <span className="rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">
+                {r.fullName}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Controls Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleMic}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
+              audioOn ? 'bg-slate-100 dark:bg-slate-800' : 'bg-rose-600 text-white'
+            }`}
+          >
+            {audioOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
+            {audioOn ? 'Mute' : 'Unmuted'}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleCamera}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
+              videoOn ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800'
+            }`}
+          >
+            {videoOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
+            Camera
+          </button>
+
+          {/* Granular Screen Sharing Selector */}
+          <div className="flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 dark:border-slate-700">
+            <select
+              value={shareSurface}
+              onChange={(e) => setShareSurface(e.target.value as 'monitor' | 'window' | 'browser')}
+              className="bg-transparent text-xs focus:outline-none"
+              aria-label="Screen share surface"
+            >
+              <option value="monitor">Entire Screen</option>
+              <option value="window">App Window</option>
+              <option value="browser">Browser Tab</option>
+            </select>
+            <label className="flex items-center gap-1 text-[11px] text-slate-500">
+              <input
+                type="checkbox"
+                checked={shareSystemAudio}
+                onChange={(e) => setShareSystemAudio(e.target.checked)}
+              />
+              Audio
+            </label>
+            <button
+              type="button"
+              onClick={toggleScreenShare}
+              className={`ml-1 flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium ${
+                screenSharing ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white'
+              }`}
+            >
+              <MonitorUp className="h-3.5 w-3.5" />
+              {screenSharing ? 'Stop Share' : 'Share'}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !handRaised;
+              setHandRaised(next);
+              socket?.emit('hand:toggle', { roomId, raised: next });
+            }}
+            className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium ${
+              handRaised ? 'bg-amber-500 text-white' : 'bg-slate-100 dark:bg-slate-800'
+            }`}
+          >
+            <Hand className="h-4 w-4" />
+            {handRaised ? 'Lower Hand' : 'Raise Hand'}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleRecording}
+            className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium ${
+              isRecording ? 'bg-rose-600 text-white' : 'bg-slate-100 dark:bg-slate-800'
+            }`}
+          >
+            <Radio className="h-4 w-4" />
+            {isRecording ? 'Stop Rec' : 'Record'}
+          </button>
+        </div>
+
+        {/* Sticker Reactions */}
+        <div className="flex items-center gap-1">
+          {STICKERS.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => socket?.emit('reaction:send', { roomId, emoji })}
+              className="rounded-lg p-1.5 text-base transition hover:scale-125 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* EdTech Additions Row: Hand-Raise Queue, Quick Polls & Breakout Rooms */}
+      <div className="grid gap-3 md:grid-cols-3">
+        {/* Hand-Raise & Engagement */}
+        <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-2 flex items-center justify-between font-semibold">
+            <span>Hand-Raise Queue ({handRaiseQueue.length})</span>
+            <span className="text-slate-400">{participants.length} online</span>
+          </div>
+          {handRaiseQueue.length === 0 ? (
+            <p className="text-slate-400">No hands raised.</p>
+          ) : (
+            <ul className="space-y-1">
+              {handRaiseQueue.map((h, i) => (
+                <li key={h.userId} className="flex items-center justify-between rounded bg-amber-50 px-2 py-1 dark:bg-amber-950/40">
+                  <span>
+                    #{i + 1} {h.fullName}
+                  </span>
+                  {currentUser.role === 'INSTRUCTOR' && (
+                    <button
+                      type="button"
+                      onClick={() => socket?.emit('hand:clear-user', { roomId, targetUserId: h.userId })}
+                      className="text-rose-500 hover:underline"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* Live Quick Poll */}
+        <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-2 flex items-center gap-1.5 font-semibold">
+            <BarChart2 className="h-4 w-4 text-indigo-500" /> Live Quick Poll
+          </div>
+          {activePoll ? (
+            <div className="space-y-1.5">
+              <p className="font-medium">{activePoll.question}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {activePoll.options.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => socket?.emit('poll:vote', { roomId, option: opt })}
+                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
+                  >
+                    {opt} ({activePoll.counts[opt] || 0})
+                  </button>
+                ))}
+              </div>
+              {currentUser.role === 'INSTRUCTOR' && (
+                <button
+                  type="button"
+                  onClick={() => socket?.emit('poll:close', { roomId })}
+                  className="text-rose-500 hover:underline"
+                >
+                  Close Poll
+                </button>
+              )}
+            </div>
+          ) : currentUser.role === 'INSTRUCTOR' ? (
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                value={pollQuestion}
+                onChange={(e) => setPollQuestion(e.target.value)}
+                className="flex-1 rounded border border-slate-300 bg-transparent px-2 py-1 dark:border-slate-700"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  socket?.emit('poll:create', {
+                    roomId,
+                    question: pollQuestion,
+                    options: ['Yes', 'No', 'Need Review'],
+                  })
+                }
+                className="rounded bg-indigo-600 px-2.5 py-1 text-white"
+              >
+                Launch
+              </button>
+            </div>
+          ) : (
+            <p className="text-slate-400">No active poll.</p>
+          )}
+        </div>
+
+        {/* Breakout Rooms */}
+        <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-2 flex items-center gap-1.5 font-semibold">
+            <Users2 className="h-4 w-4 text-emerald-500" /> Breakout Rooms
+          </div>
+          {currentUser.role === 'INSTRUCTOR' ? (
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => socket?.emit('breakout:create', { roomId, groupCount: 2 })}
+                className="rounded bg-emerald-600 px-2.5 py-1 text-white"
+              >
+                Split 2 Groups
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  socket?.emit('breakout:broadcast', {
+                    roomId,
+                    message: '2 minutes remaining in group discussion!',
+                  })
+                }
+                className="rounded bg-slate-700 px-2.5 py-1 text-white"
+              >
+                Broadcast
+              </button>
+              <button
+                type="button"
+                onClick={() => socket?.emit('breakout:close-all', { roomId })}
+                className="rounded bg-rose-600 px-2.5 py-1 text-white"
+              >
+                Close All
+              </button>
+            </div>
+          ) : (
+            <p className="text-slate-400">Instructor manages breakout room assignments.</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

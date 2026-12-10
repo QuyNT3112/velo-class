@@ -1,0 +1,199 @@
+export type UserRole = 'INSTRUCTOR' | 'STUDENT';
+
+export interface User {
+  id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  created_at: string;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+  user: User;
+}
+
+export interface Classroom {
+  id: string;
+  title: string;
+  description: string;
+  invite_code: string;
+  instructor_id: string;
+  created_at: string;
+}
+
+export interface QuizOption {
+  key: string;
+  text_latex: string;
+}
+
+export interface QuestionPublic {
+  id: string;
+  order_index: number;
+  content_latex: string;
+  options: QuizOption[];
+  points: number;
+}
+
+export interface QuestionReview extends QuestionPublic {
+  correct_answer: string;
+  explanation_latex: string;
+}
+
+export interface Quiz {
+  id: string;
+  classroom_id: string;
+  title: string;
+  mode: 'LIVE' | 'HOMEWORK';
+  time_limit_seconds: number;
+  is_active: boolean;
+  created_by: string;
+  created_at: string;
+  questions: QuestionPublic[];
+}
+
+export interface QuizSubmission {
+  id: string;
+  quiz_id: string;
+  student_id: string;
+  score: number;
+  max_score: number;
+  submitted_at: string;
+  review: QuestionReview[];
+}
+
+export interface LeaderboardEntry {
+  student_id: string;
+  student_name: string;
+  score: number;
+  max_score: number;
+  submitted_at: string;
+}
+
+export interface DocumentItem {
+  id: string;
+  classroom_id: string;
+  module_name: string;
+  title: string;
+  file_path: string;
+  content_type: string;
+  uploaded_by: string;
+  created_at: string;
+}
+
+export interface DocumentComment {
+  id: string;
+  document_id: string;
+  author_id: string;
+  author_name: string;
+  author_role: UserRole;
+  parent_id: string | null;
+  content: string;
+  upvotes: number;
+  is_verified_answer: boolean;
+  created_at: string;
+  replies: DocumentComment[];
+}
+
+export interface Participant {
+  socketId: string;
+  userId: string;
+  fullName: string;
+  role: UserRole;
+  audioEnabled: boolean;
+  videoEnabled: boolean;
+  isScreenSharing: boolean;
+  engagementScore: number;
+  breakoutRoomId: string | null;
+}
+
+export type AnnotationTool =
+  | 'pen'
+  | 'highlighter'
+  | 'laser'
+  | 'rect'
+  | 'circle'
+  | 'arrow'
+  | 'text'
+  | 'eraser';
+
+export interface CanvasStroke {
+  id: string;
+  tool: AnnotationTool;
+  color: string;
+  width: number;
+  points: number[];
+  text?: string;
+  authorId?: string;
+  createdAt?: number;
+}
+
+export interface ChatMessage {
+  id: string;
+  mode: 'PUBLIC' | 'PRIVATE';
+  roomId: string;
+  senderId: string;
+  senderName: string;
+  senderRole: UserRole;
+  targetUserId?: string;
+  content: string;
+  timestamp: number;
+}
+
+export interface FloatingReaction {
+  id: string;
+  userId: string;
+  fullName: string;
+  emoji: string;
+  xPercent: number;
+}
+
+export interface HandRaiseItem {
+  userId: string;
+  fullName: string;
+  raisedAt: number;
+}
+
+export interface ActivePoll {
+  id: string;
+  question: string;
+  options: string[];
+  counts: Record<string, number>;
+}
+
+export interface EngagementBucket {
+  bucket_start: string;
+  active_interactions: number;
+  unique_users: number;
+}
+
+export interface QuizItemMetric {
+  quiz_id: string;
+  quiz_title: string;
+  question_id: string;
+  order_index: number;
+  accuracy_rate: number;
+  avg_time_seconds: number;
+  difficulty_index: number;
+  attempts: number;
+}
+
+export interface AtRiskStudentAlert {
+  user_id: string;
+  full_name: string;
+  avg_active_minutes: number;
+  avg_quiz_accuracy: number;
+  engagement_score: number;
+  risk_reason: string;
+}
+
+export interface ClassAnalytics {
+  class_id: string;
+  total_sessions: number;
+  avg_engagement_score: number;
+  engagement_timeline: EngagementBucket[];
+  quiz_item_analysis: QuizItemMetric[];
+  at_risk_students: AtRiskStudentAlert[];
+}

@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.db
+*.sqlite3
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+dist/
+coverage/
+
+# Data Lakehouse & Storage
+data_lake/
+storage/
+dbt/target/
+dbt/logs/
+
+# Env & IDE
+.env
+.DS_Store
+Thumbs.db
