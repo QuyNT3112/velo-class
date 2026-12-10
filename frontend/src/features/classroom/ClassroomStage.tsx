@@ -5,6 +5,7 @@ import type { Socket } from 'socket.io-client';
 import {
   BarChart2,
   Hand,
+  MessageSquare,
   Mic,
   MicOff,
   MonitorUp,
@@ -21,11 +22,21 @@ interface ClassroomStageProps {
   roomId: string;
   currentUser: User;
   socket: Socket | null;
+  chatOpen?: boolean;
+  onToggleChat?: () => void;
+  unreadChatCount?: number;
 }
 
 const STICKERS = ['👍', '❤️', '🎉', '❓', '👏', '🔥'];
 
-export function ClassroomStage({ roomId, currentUser, socket }: ClassroomStageProps) {
+export function ClassroomStage({
+  roomId,
+  currentUser,
+  socket,
+  chatOpen = false,
+  onToggleChat,
+  unreadChatCount = 0,
+}: ClassroomStageProps) {
   const {
     participants,
     reactions,
@@ -263,6 +274,27 @@ export function ClassroomStage({ roomId, currentUser, socket }: ClassroomStagePr
             <Radio className="h-4 w-4" />
             {isRecording ? 'Stop Rec' : 'Record'}
           </button>
+
+          {onToggleChat && (
+            <button
+              type="button"
+              onClick={onToggleChat}
+              title={chatOpen ? 'Đóng khung chat' : 'Mở khung chat'}
+              className={`relative flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                chatOpen
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700'
+              }`}
+            >
+              <MessageSquare className="h-4 w-4" />
+              Chat
+              {unreadChatCount > 0 && !chatOpen && (
+                <span className="ml-0.5 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {unreadChatCount}
+                </span>
+              )}
+            </button>
+          )}
         </div>
 
         {/* Sticker Reactions */}

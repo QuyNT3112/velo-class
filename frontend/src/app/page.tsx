@@ -48,6 +48,7 @@ export default function HomePage() {
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
   const [activeClassroom, setActiveClassroom] = useState<Classroom | null>(null);
   const [activeTab, setActiveTab] = useState<'CLASSROOM' | 'QUIZZES' | 'DOCUMENTS' | 'ANALYTICS'>('CLASSROOM');
+  const [chatOpen, setChatOpen] = useState(false);
 
   const [newClassTitle, setNewClassTitle] = useState('');
   const [joinCode, setJoinCode] = useState('');
@@ -377,34 +378,79 @@ export default function HomePage() {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {classrooms.map((c) => (
-                <div
-                  key={c.id}
-                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-                >
-                  <div>
-                    <h2 className="text-base font-bold">{c.title}</h2>
-                    <p className="mt-1 text-xs text-slate-500">Invite Code: {c.invite_code}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveClassroom(c)}
-                    className="mt-4 rounded-lg bg-indigo-600 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                  >
-                    Enter Classroom
-                  </button>
+              {classrooms.length === 0 ? (
+                <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
+                  <GraduationCap className="mx-auto h-10 w-10 text-indigo-500" />
+                  <h2 className="mt-3 text-base font-bold">
+                    {user.role === 'INSTRUCTOR'
+                      ? 'No classrooms yet — create your first class to unlock all features'
+                      : 'No enrolled classrooms yet'}
+                  </h2>
+                  <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
+                    {user.role === 'INSTRUCTOR'
+                      ? 'Once inside a classroom, you can use Live Room (Video, Screen Share, Canvas Drawing, Chat, Polls, Breakout Rooms), LaTeX Quizzes, Documents, and Instructor Insights.'
+                      : 'Ask your instructor for an 8-character invite code and enter it above to join.'}
+                  </p>
+                  {user.role === 'INSTRUCTOR' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const created = await api.createClassroom(
+                          accessToken,
+                          'Physics 101 — Oscillations & Waves',
+                          'Interactive VeloClass Room'
+                        );
+                        setClassrooms((prev) => [created, ...prev]);
+                        setActiveClassroom(created);
+                      }}
+                      className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      <Plus className="h-4 w-4" /> Quick Create Sample Class &amp; Enter
+                    </button>
+                  )}
                 </div>
-              ))}
+              ) : (
+                classrooms.map((c) => (
+                  <div
+                    key={c.id}
+                    className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <div>
+                      <h2 className="text-base font-bold">{c.title}</h2>
+                      <p className="mt-1 text-xs text-slate-500">Invite Code: {c.invite_code}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveClassroom(c)}
+                      className="mt-4 rounded-lg bg-indigo-600 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      Enter Classroom
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         ) : activeTab === 'CLASSROOM' ? (
-          <div className="grid gap-4 lg:grid-cols-4">
-            <div className="lg:col-span-3">
-              <ClassroomStage roomId={activeClassroom.id} currentUser={user} socket={socket} />
+          <div className={`grid gap-4 ${chatOpen ? 'lg:grid-cols-4' : 'grid-cols-1'}`}>
+            <div className={chatOpen ? 'lg:col-span-3' : 'w-full'}>
+              <ClassroomStage
+                roomId={activeClassroom.id}
+                currentUser={user}
+                socket={socket}
+                chatOpen={chatOpen}
+                onToggleChat={() => setChatOpen((prev) => !prev)}
+                unreadChatCount={Object.values(roomStore.unreadPrivateByUser).reduce(
+                  (a, b) => a + b,
+                  0
+                )}
+              />
             </div>
-            <div className="h-[620px]">
-              <DualChatPanel roomId={activeClassroom.id} currentUser={user} socket={socket} />
-            </div>
+            {chatOpen && (
+              <div className="h-[620px]">
+                <DualChatPanel roomId={activeClassroom.id} currentUser={user} socket={socket} />
+              </div>
+            )}
           </div>
         ) : activeTab === 'QUIZZES' ? (
           <QuizEngine classroomId={activeClassroom.id} token={accessToken} currentUser={user} />

@@ -87,7 +87,8 @@ function drawStrokeOnCtx(ctx: CanvasRenderingContext2D, stroke: CanvasStroke) {
 
 export function AnnotationCanvas({ roomId, userRole, socket }: AnnotationCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const { strokes, allowStudentDraw, addStroke } = useClassroomStore();
+  const { strokes, allowStudentDraw, addStroke, setStrokes } = useClassroomStore();
+  const [drawingMode, setDrawingMode] = useState<boolean>(false);
   const [tool, setTool] = useState<AnnotationTool>('pen');
   const [color, setColor] = useState<string>('#ef4444');
   const [strokeWidth, setStrokeWidth] = useState<number>(3);
@@ -95,7 +96,8 @@ export function AnnotationCanvas({ roomId, userRole, socket }: AnnotationCanvasP
   const activeStrokeRef = useRef<CanvasStroke | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
 
-  const canDraw = userRole === 'INSTRUCTOR' || allowStudentDraw;
+  const hasPermission = userRole === 'INSTRUCTOR' || allowStudentDraw;
+  const canDraw = drawingMode && hasPermission;
 
   // Redraw canvas whenever persisted strokes or ephemeral laser strokes change
   useEffect(() => {
@@ -205,7 +207,7 @@ export function AnnotationCanvas({ roomId, userRole, socket }: AnnotationCanvasP
   ];
 
   return (
-    <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
+    <div className="pointer-events-none absolute inset-0">
       <canvas
         ref={canvasRef}
         width={1280}
@@ -214,11 +216,28 @@ export function AnnotationCanvas({ roomId, userRole, socket }: AnnotationCanvasP
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
-        className={`h-full w-full ${canDraw ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'}`}
+        className={`absolute inset-0 h-full w-full ${canDraw ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'}`}
       />
 
-      {/* Floating Annotation Toolbar */}
-      <div className="pointer-events-auto mx-auto mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 px-3 py-1.5 text-white shadow-lg backdrop-blur">
+      {/* Pen Mode Toggle Button (Always visible in top-right corner) */}
+      <button
+        type="button"
+        onClick={() => setDrawingMode((v) => !v)}
+        disabled={!hasPermission}
+        title={drawingMode ? 'Tắt chế độ vẽ' : 'Bật bút vẽ lên màn hình'}
+        className={`pointer-events-auto absolute right-3 top-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold shadow-lg transition ${
+          drawingMode
+            ? 'bg-indigo-600 text-white ring-2 ring-indigo-300'
+            : 'bg-slate-900/85 text-slate-100 hover:bg-slate-800 border border-slate-700'
+        } disabled:opacity-40`}
+      >
+        <Pen className="h-3.5 w-3.5" />
+        {drawingMode ? 'Đang vẽ (Tắt)' : 'Bút vẽ'}
+      </button>
+
+      {/* Floating Annotation Toolbar (shown when Pen button is toggled ON) */}
+      {drawingMode && (
+        <div className="pointer-events-auto absolute bottom-3 left-1/2 flex w-max max-w-[95%] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/95 px-3 py-1.5 text-white shadow-xl backdrop-blur">
         {tools.map((t) => (
           <button
             key={t.id}
@@ -287,10 +306,14 @@ export function AnnotationCanvas({ roomId, userRole, socket }: AnnotationCanvasP
             <button
               type="button"
               title="Clear All"
-              onClick={() => socket?.emit('canvas:clear', { roomId })}
-              className="rounded-lg p-1.5 text-rose-400 hover:bg-rose-500/20"
+              onClick={() => {
+                setStrokes([]);
+                setLaserStrokes([]);
+                socket?.emit('canvas:clear', { roomId });
+              }}
+              className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-rose-400 hover:bg-rose-500/20"
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-3.5 w-3.5" /> Clear
             </button>
             <button
               type="button"
@@ -310,7 +333,8 @@ export function AnnotationCanvas({ roomId, userRole, socket }: AnnotationCanvasP
             </button>
           </>
         )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
