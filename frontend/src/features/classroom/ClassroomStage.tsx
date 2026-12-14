@@ -36,7 +36,7 @@ interface ClassroomStageProps {
   unreadChatCount?: number;
 }
 
-const STICKERS = ['👍', '❤️', '🎉', '❓', '👏', '🔥'];
+const STICKERS = ['👍', '❤️', '🎉', '❓', '👏', '🔥', '😂', '🤣', '😢', '😭', '😮'];
 const GALLERY_PAGE_SIZE = 8;
 
 function HiddenRemoteAudio({ stream }: { stream: MediaStream }) {
@@ -361,6 +361,17 @@ export function ClassroomStage({
 
           <AnnotationCanvas roomId={roomId} userRole={currentUser.role} socket={socket} />
         </div>
+
+        {/* Hand-Raise Stage Notification Overlay */}
+        {handRaiseQueue.length > 0 && (
+          <div className="pointer-events-none absolute left-3 top-3 z-20 flex max-w-[65%] items-center gap-2 rounded-lg border border-amber-400/70 bg-amber-500/90 px-3 py-1.5 text-xs font-semibold text-slate-950 shadow-lg backdrop-blur">
+            <Hand className="h-4 w-4 shrink-0 animate-bounce" />
+            <span className="truncate">
+              Đang giơ tay ({handRaiseQueue.length}):{' '}
+              {handRaiseQueue.map((h) => h.fullName).join(', ')}
+            </span>
+          </div>
+        )}
 
         {/* Zoom / Pan & Fullscreen Controls */}
         <div className="absolute right-3 top-3 z-20 flex flex-wrap items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/85 px-2 py-1 text-[11px] text-white shadow-lg backdrop-blur">
