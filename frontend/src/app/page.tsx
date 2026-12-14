@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import {
   BarChart3,
@@ -8,6 +8,7 @@ import {
   FileText,
   GraduationCap,
   LogOut,
+  MessageSquare,
   Moon,
   Plus,
   Sun,
@@ -49,6 +50,26 @@ export default function HomePage() {
   const [activeClassroom, setActiveClassroom] = useState<Classroom | null>(null);
   const [activeTab, setActiveTab] = useState<'CLASSROOM' | 'QUIZZES' | 'DOCUMENTS' | 'ANALYTICS'>('CLASSROOM');
   const [chatOpen, setChatOpen] = useState(false);
+  const [unreadPublicCount, setUnreadPublicCount] = useState(0);
+  const [latestChatToast, setLatestChatToast] = useState<{
+    id: string;
+    senderName: string;
+    content: string;
+    isPrivate: boolean;
+  } | null>(null);
+
+  const chatOpenRef = useRef(chatOpen);
+  const activeTabRef = useRef(activeTab);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  chatOpenRef.current = chatOpen;
+  activeTabRef.current = activeTab;
+
+  useEffect(() => {
+    if (chatOpen && activeTab === 'CLASSROOM') {
+      setUnreadPublicCount(0);
+      setLatestChatToast(null);
+    }
+  }, [chatOpen, activeTab]);
 
   const [newClassTitle, setNewClassTitle] = useState('');
   const [joinCode, setJoinCode] = useState('');
@@ -128,8 +149,33 @@ export default function HomePage() {
     sock.on('canvas:permission-updated', ({ allowStudentDraw }: { allowStudentDraw: boolean }) =>
       roomStore.setAllowStudentDraw(allowStudentDraw)
     );
-    sock.on('chat:public', (msg: ChatMessage) => roomStore.addPublicMessage(msg));
-    sock.on('chat:private', (msg: ChatMessage) => roomStore.addPrivateMessage(msg, user.id));
+    sock.on('chat:public', (msg: ChatMessage) => {
+      roomStore.addPublicMessage(msg);
+      if (msg.senderId !== user.id && (!chatOpenRef.current || activeTabRef.current !== 'CLASSROOM')) {
+        setUnreadPublicCount((c) => c + 1);
+        setLatestChatToast({
+          id: msg.id,
+          senderName: msg.senderName,
+          content: msg.content,
+          isPrivate: false,
+        });
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => setLatestChatToast(null), 4000);
+      }
+    });
+    sock.on('chat:private', (msg: ChatMessage) => {
+      roomStore.addPrivateMessage(msg, user.id);
+      if (msg.senderId !== user.id && (!chatOpenRef.current || activeTabRef.current !== 'CLASSROOM')) {
+        setLatestChatToast({
+          id: msg.id,
+          senderName: msg.senderName,
+          content: msg.content,
+          isPrivate: true,
+        });
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => setLatestChatToast(null), 4000);
+      }
+    });
     sock.on('hand:queue-updated', (q: HandRaiseItem[]) => roomStore.setHandRaiseQueue(q));
     sock.on('poll:updated', (poll: ActivePoll) => roomStore.setActivePoll(poll));
     sock.on('poll:closed', () => roomStore.setActivePoll(null));
@@ -491,10 +537,10 @@ export default function HomePage() {
                 socket={socket}
                 chatOpen={chatOpen}
                 onToggleChat={() => setChatOpen((prev) => !prev)}
-                unreadChatCount={Object.values(roomStore.unreadPrivateByUser).reduce(
-                  (a, b) => a + b,
-                  0
-                )}
+                unreadChatCount={
+                  unreadPublicCount +
+                  Object.values(roomStore.unreadPrivateByUser).reduce((a, b) => a + b, 0)
+                }
               />
             </div>
             {chatOpen && (
@@ -511,6 +557,66 @@ export default function HomePage() {
           <InstructorInsights classroomId={activeClassroom.id} token={accessToken} />
         )}
       </main>
+
+      {/* Floating Mini Chat Notification Icon */}
+      {activeClassroom && (
+        <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-2">
+          {latestChatToast && (!chatOpen || activeTab !== 'CLASSROOM') && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('CLASSROOM');
+                setChatOpen(true);
+                setLatestChatToast(null);
+              }}
+              className="max-w-xs rounded-xl border border-indigo-200 bg-white px-3 py-2 text-left shadow-lg transition hover:border-indigo-400 dark:border-indigo-800 dark:bg-slate-900"
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                <span className="truncate">{latestChatToast.senderName}</span>
+                <span className="rounded bg-indigo-50 px-1 py-0.5 text-[9px] dark:bg-indigo-950/60">
+                  {latestChatToast.isPrivate ? 'Riêng tư' : 'Lớp học'}
+                </span>
+              </div>
+              <p className="mt-0.5 line-clamp-2 text-xs text-slate-700 dark:text-slate-200">
+                {latestChatToast.content}
+              </p>
+            </button>
+          )}
+
+          {(() => {
+            const totalUnread =
+              unreadPublicCount +
+              Object.values(roomStore.unreadPrivateByUser).reduce((a, b) => a + b, 0);
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeTab !== 'CLASSROOM') {
+                    setActiveTab('CLASSROOM');
+                    setChatOpen(true);
+                  } else {
+                    setChatOpen((prev) => !prev);
+                  }
+                }}
+                aria-label="Mở hộp thoại chat"
+                title="Chat lớp học"
+                className={`relative flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition ${
+                  totalUnread > 0
+                    ? 'bg-indigo-600 text-white ring-4 ring-indigo-500/30 hover:bg-indigo-700'
+                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                }`}
+              >
+                <MessageSquare className="h-5 w-5" />
+                {totalUnread > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white shadow">
+                    {totalUnread > 99 ? '99+' : totalUnread}
+                  </span>
+                )}
+              </button>
+            );
+          })()}
+        </div>
+      )}
     </div>
   );
 }
