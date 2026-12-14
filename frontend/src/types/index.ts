@@ -230,3 +230,25 @@ export interface GenerateVariantsResponse {
   variants: GeneratedVariant[];
   combined_tex: string;
 }
+
+export interface MemberAnswerDetail {
+  question_id: string;
+  order_index: number;
+  selected_answer: string;
+  correct_answer: string;
+  is_correct: boolean;
+  points: number;
+}
+
+export interface MemberSubmissionDetail {
+  submission_id: string;
+  student_id: string;
+  full_name: string;
+  email: string;
+  correct_count: number;
+  total_questions: number;
+  score: number;
+  max_score: number;
+  submitted_at: string;
+  details: MemberAnswerDetail[];
+}

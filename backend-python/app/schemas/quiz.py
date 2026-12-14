@@ -75,6 +75,28 @@ class LeaderboardEntry(BaseModel):
     submitted_at: datetime
 
 
+class MemberAnswerDetail(BaseModel):
+    question_id: str
+    order_index: int
+    selected_answer: str
+    correct_answer: str
+    is_correct: bool
+    points: float
+
+
+class MemberSubmissionDetail(BaseModel):
+    submission_id: str
+    student_id: str
+    full_name: str
+    email: str
+    correct_count: int
+    total_questions: int
+    score: float
+    max_score: float
+    submitted_at: datetime
+    details: List[MemberAnswerDetail]
+
+
 class SessionArchiveCreateRequest(BaseModel):
     title: str = Field(min_length=1, max_length=255)
     recording_url: str = ""

@@ -85,7 +85,7 @@ describe('VeloClass Frontend Suite', () => {
 
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith('fake-token', 'quiz-1', { q1: 'A' });
-      expect(screen.getByText(/Score: 1 \/ 1/i)).toBeInTheDocument();
+      expect(screen.getByText(/Đúng 1 \/ 1 câu/i)).toBeInTheDocument();
       expect(screen.getByText(/Explanation:/i)).toBeInTheDocument();
     });
   });

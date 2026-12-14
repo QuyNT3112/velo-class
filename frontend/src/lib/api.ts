@@ -6,6 +6,7 @@ import type {
   DocumentItem,
   GenerateVariantsResponse,
   LeaderboardEntry,
+  MemberSubmissionDetail,
   QuestionBankItem,
   QuestionDifficulty,
   Quiz,
@@ -144,6 +145,9 @@ export const api = {
 
   getLeaderboard: (token: string, quizId: string) =>
     request<LeaderboardEntry[]>(`/quizzes/${quizId}/leaderboard`, {}, token),
+
+  getQuizSubmissions: (token: string, quizId: string) =>
+    request<MemberSubmissionDetail[]>(`/quizzes/${quizId}/submissions`, {}, token),
 
   listDocuments: (token: string, classroomId: string) =>
     request<DocumentItem[]>(`/documents/classroom/${classroomId}`, {}, token),

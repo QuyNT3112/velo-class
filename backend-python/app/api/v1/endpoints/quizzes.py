@@ -11,6 +11,8 @@ from app.models.user import User
 from app.schemas.quiz import (
     LaTeXParseResponse,
     LeaderboardEntry,
+    MemberAnswerDetail,
+    MemberSubmissionDetail,
     QuestionPublicResponse,
     QuestionReviewResponse,
     QuizOptionSchema,
@@ -308,3 +310,61 @@ async def get_leaderboard(
         )
         for sub, user in rows
     ]
+
+
+@router.get("/{quiz_id}/submissions", response_model=List[MemberSubmissionDetail])
+async def list_quiz_submissions_for_instructor(
+    quiz_id: str,
+    _: User = Depends(require_instructor),
+    db: AsyncSession = Depends(get_db),
+) -> List[MemberSubmissionDetail]:
+    """Return every member's quiz submission with correct counts and per-question answers (Instructor only)."""
+    q_res = await db.execute(
+        select(Question).where(Question.quiz_id == quiz_id).order_by(Question.order_index)
+    )
+    questions = list(q_res.scalars().all())
+
+    sub_res = await db.execute(
+        select(QuizSubmission, User)
+        .join(User, QuizSubmission.student_id == User.id)
+        .where(QuizSubmission.quiz_id == quiz_id)
+        .order_by(desc(QuizSubmission.score), QuizSubmission.submitted_at)
+    )
+
+    results: List[MemberSubmissionDetail] = []
+    for sub, usr in sub_res.all():
+        details: List[MemberAnswerDetail] = []
+        correct_count = 0
+        for q in questions:
+            selected = str((sub.answers or {}).get(q.id, "")).strip().upper()
+            correct = q.correct_answer.strip().upper()
+            is_correct = selected == correct
+            if is_correct:
+                correct_count += 1
+            details.append(
+                MemberAnswerDetail(
+                    question_id=q.id,
+                    order_index=q.order_index,
+                    selected_answer=selected,
+                    correct_answer=correct,
+                    is_correct=is_correct,
+                    points=q.points,
+                )
+            )
+
+        results.append(
+            MemberSubmissionDetail(
+                submission_id=sub.id,
+                student_id=usr.id,
+                full_name=usr.full_name,
+                email=usr.email,
+                correct_count=correct_count,
+                total_questions=len(questions),
+                score=sub.score,
+                max_score=sub.max_score,
+                submitted_at=sub.submitted_at,
+                details=details,
+            )
+        )
+
+    return results

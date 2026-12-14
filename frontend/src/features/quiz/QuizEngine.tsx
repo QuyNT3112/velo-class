@@ -1,11 +1,29 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, CheckCircle2, Clock, Download, FileUp, Trophy, XCircle } from 'lucide-react';
+import {
+  Award,
+  CheckCircle2,
+  Clock,
+  Download,
+  FileUp,
+  RefreshCw,
+  Trophy,
+  Users,
+  XCircle,
+} from 'lucide-react';
 import { MathText } from '@/components/MathText';
 import { QuestionBankPanel } from './QuestionBankPanel';
 import { api } from '@/lib/api';
-import type { LeaderboardEntry, QuestionPublic, QuestionReview, Quiz, QuizSubmission, User } from '@/types';
+import type {
+  LeaderboardEntry,
+  MemberSubmissionDetail,
+  QuestionPublic,
+  QuestionReview,
+  Quiz,
+  QuizSubmission,
+  User,
+} from '@/types';
 
 function isQuestionReview(q: QuestionPublic | QuestionReview): q is QuestionReview {
   return 'correct_answer' in q && 'explanation_latex' in q;
@@ -79,6 +97,9 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [submission, setSubmission] = useState<QuizSubmission | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [memberSubmissions, setMemberSubmissions] = useState<MemberSubmissionDetail[]>([]);
+  const [expandedSubmissionId, setExpandedSubmissionId] = useState<string | null>(null);
+  const [loadingSubmissions, setLoadingSubmissions] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number>(0);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -189,12 +210,27 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
     }
   };
 
+  const loadMemberSubmissions = async (quizId: string) => {
+    if (currentUser.role !== 'INSTRUCTOR') return;
+    setLoadingSubmissions(true);
+    try {
+      const list = await api.getQuizSubmissions(token, quizId);
+      setMemberSubmissions(list);
+    } catch {
+      // Ignore transient errors
+    } finally {
+      setLoadingSubmissions(false);
+    }
+  };
+
   const handleStartQuiz = (q: Quiz) => {
     setSelectedQuiz(q);
     setAnswers({});
     setSubmission(null);
+    setExpandedSubmissionId(null);
     setTimeLeft(q.time_limit_seconds);
     api.getLeaderboard(token, q.id).then(setLeaderboard).catch(() => {});
+    void loadMemberSubmissions(q.id);
   };
 
   const handleSubmit = async () => {
@@ -205,6 +241,7 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
       setSubmission(result);
       const lb = await api.getLeaderboard(token, selectedQuiz.id);
       setLeaderboard(lb);
+      void loadMemberSubmissions(selectedQuiz.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to submit quiz');
     }
@@ -354,7 +391,15 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
                 ) : (
                   <div className="flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                     <Award className="h-4 w-4" />
-                    Score: {submission.score} / {submission.max_score}
+                    Đúng{' '}
+                    {
+                      submission.review.filter(
+                        (item) =>
+                          (answers[item.id] || '').toUpperCase() ===
+                          item.correct_answer.toUpperCase()
+                      ).length
+                    }{' '}
+                    / {submission.review.length} câu ({submission.score} / {submission.max_score} đ)
                   </div>
                 )}
               </div>
@@ -435,6 +480,80 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
                 >
                   Submit Quiz &amp; View Solutions
                 </button>
+              )}
+
+              {currentUser.role === 'INSTRUCTOR' && (
+                <div className="mt-4 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold">
+                      <Users className="h-4 w-4 text-indigo-500" />
+                      Kết quả làm bài của từng thành viên ({memberSubmissions.length} lượt nộp)
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void loadMemberSubmissions(selectedQuiz.id)}
+                      className="flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-[11px] font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${loadingSubmissions ? 'animate-spin' : ''}`} />
+                      Làm mới
+                    </button>
+                  </div>
+                  {memberSubmissions.length === 0 ? (
+                    <p className="text-xs text-slate-400">Chưa có thành viên nào nộp bài cho đề này.</p>
+                  ) : (
+                    <div className="space-y-2 text-xs">
+                      {memberSubmissions.map((m, idx) => {
+                        const isExpanded = expandedSubmissionId === m.submission_id;
+                        return (
+                          <div
+                            key={m.submission_id}
+                            className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <span className="font-semibold">
+                                  #{idx + 1} {m.full_name}
+                                </span>{' '}
+                                <span className="text-[11px] text-slate-400">({m.email})</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                  Đúng {m.correct_count} / {m.total_questions} câu ({m.score} / {m.max_score} đ)
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedSubmissionId(isExpanded ? null : m.submission_id)
+                                  }
+                                  className="rounded border border-slate-300 px-2 py-0.5 text-[11px] font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                                >
+                                  {isExpanded ? 'Ẩn chi tiết' : 'Xem chi tiết'}
+                                </button>
+                              </div>
+                            </div>
+                            {isExpanded && (
+                              <div className="mt-2 flex flex-wrap gap-1.5 border-t border-slate-100 pt-2 dark:border-slate-800">
+                                {m.details.map((d) => (
+                                  <span
+                                    key={d.question_id}
+                                    className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                                      d.is_correct
+                                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                        : 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+                                    }`}
+                                  >
+                                    Câu {d.order_index + 1}: {d.selected_answer || '—'}{' '}
+                                    {d.is_correct ? '✓' : `✗ (Đúng: ${d.correct_answer})`}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               )}
 
               {leaderboard.length > 0 && (
