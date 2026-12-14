@@ -97,6 +97,29 @@ export default function HomePage() {
     sock.on('room:participant-left', ({ socketId }: { socketId: string }) =>
       roomStore.removeParticipant(socketId)
     );
+    sock.on(
+      'media:participant-updated',
+      ({
+        socketId,
+        audioEnabled,
+        videoEnabled,
+      }: {
+        socketId: string;
+        audioEnabled: boolean;
+        videoEnabled: boolean;
+      }) => roomStore.updateParticipant(socketId, { audioEnabled, videoEnabled })
+    );
+    sock.on(
+      'screen:share-started',
+      ({ socketId, streamId }: { socketId: string; streamId?: string | null }) =>
+        roomStore.updateParticipant(socketId, {
+          isScreenSharing: true,
+          screenStreamId: streamId ?? null,
+        })
+    );
+    sock.on('screen:share-stopped', ({ socketId }: { socketId: string }) =>
+      roomStore.updateParticipant(socketId, { isScreenSharing: false, screenStreamId: null })
+    );
     sock.on('canvas:stroke', (stroke: CanvasStroke) => roomStore.addStroke(stroke));
     sock.on('canvas:sync', ({ strokes }: { strokes: CanvasStroke[] }) =>
       roomStore.setStrokes(strokes)

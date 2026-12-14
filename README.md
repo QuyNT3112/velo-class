@@ -21,6 +21,10 @@
 - Tạo lớp học, tự động sinh mã mời (`invite_code`), tham gia lớp bằng mã mời.
 
 ### Module B: Phòng học ảo Thời gian thực (Node.js + Next.js)
+- **Đa camera & Chia sẻ màn hình WebRTC (Tối ưu cho lớp đông):**
+  - Kết nối `RTCPeerConnection` đa người dùng (`useWebRTC`) qua signaling Socket.io (`webrtc:offer`, `webrtc:answer`, `webrtc:ice-candidate`), tách riêng luồng Camera + Mic và luồng Share Screen.
+  - **Lưới Camera lớp học phân trang (8 ô/trang):** Hiển thị đồng thời camera của Giảng viên và các học viên, hỗ trợ ghim (Pin) lên sân khấu chính và giữ âm thanh liên tục khi chuyển trang.
+  - **Tự động điều chỉnh chất lượng/băng thông theo sĩ số:** `720p @ 1.2Mbps` (≤ 4 người), `360p @ 450kbps` (5–12 người), `240p @ 180kbps` (> 12 người).
 - **Điều khiển Media & Chia sẻ màn hình chi tiết:** Bật/tắt mic, camera; hỗ trợ `getDisplayMedia` cho phép chọn chia sẻ **Entire Screen**, **App Window**, hoặc **Browser Tab** kèm tùy chọn chia sẻ âm thanh hệ thống.
 - **Bảng vẽ tương tác đè trên màn hình (Annotation Overlay):** Nút bật/tắt chế độ bút vẽ (`Bút vẽ` / `Đang vẽ`), bút vẽ tự do (chỉnh màu, độ dày), bút nhớ dòng (Highlighter), con trỏ Laser tự mờ sau 2 giây, hình học (Chữ nhật, Tròn, Mũi tên), chèn Text, Tẩy, Undo/Redo, Clear All và nút khóa/mở quyền vẽ của học viên dành riêng cho Giảng viên.
 - **Fullscreen Stage & Zoom/Pan (Tối ưu cho Mobile/Tablet):**
@@ -55,8 +59,8 @@
 
 ## 3. Những gì còn chưa hoàn thiện / Giới hạn hiện tại
 
-1. **WebRTC Multi-Peer Media Mesh / SFU chưa hoàn chỉnh trên UI:**
-   - Server Node.js đã có đầy đủ sự kiện signaling (`webrtc:offer`, `webrtc:answer`, `webrtc:ice-candidate`), tuy nhiên ở frontend mới kết nối luồng video/screen cục bộ (`localStream`) và chưa khởi tạo vòng lặp `RTCPeerConnection` đa điểm hoặc tích hợp **Mediasoup SFU** để hiển thị đồng thời nhiều luồng camera của học viên khác.
+1. **WebRTC hiện đang chạy mô hình Mesh (chưa có Mediasoup SFU):**
+   - Đã hỗ trợ kết nối `RTCPeerConnection` đa người dùng, lưới camera phân trang và tự động giảm bitrate theo sĩ số trên UI, nhưng chưa tích hợp **Mediasoup SFU** phía server để chịu tải hàng chục luồng HD đồng thời ở quy mô lớn.
 2. **Lưu trữ trạng thái Real-time & Background Task đang chạy In-Memory:**
    - `backend-node` đang dùng `RoomStore` trong bộ nhớ RAM (chưa kết nối Redis Pub/Sub Adapter để scale ngang nhiều instance).
    - `backend-python` mới dùng `StorageService` lưu file trên local filesystem; kết nối **MinIO/S3** và worker **Celery** mới ở mức cấu hình hạ tầng trong `docker-compose.yml`.

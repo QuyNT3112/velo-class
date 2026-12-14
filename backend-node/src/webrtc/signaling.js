@@ -55,17 +55,19 @@ function registerWebRTCSignaling(io, socket, store) {
     }
   });
 
-  socket.on('screen:share-start', ({ roomId, surfaceType }) => {
+  socket.on('screen:share-start', ({ roomId, surfaceType, streamId }) => {
     if (!roomId) return;
     const room = store.getOrCreateRoom(roomId);
     const p = room.participants.get(socket.id);
     if (p) {
       p.isScreenSharing = true;
+      p.screenStreamId = streamId || null;
       io.to(roomId).emit('screen:share-started', {
         socketId: socket.id,
         userId: p.userId,
         fullName: p.fullName,
         surfaceType: surfaceType || 'monitor',
+        streamId: p.screenStreamId,
       });
     }
   });
@@ -76,6 +78,7 @@ function registerWebRTCSignaling(io, socket, store) {
     const p = room.participants.get(socket.id);
     if (p) {
       p.isScreenSharing = false;
+      p.screenStreamId = null;
       io.to(roomId).emit('screen:share-stopped', {
         socketId: socket.id,
         userId: p.userId,

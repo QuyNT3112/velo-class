@@ -22,6 +22,7 @@ interface ClassroomRealtimeState {
   breakoutAnnouncement: string | null;
   setParticipants: (participants: Participant[]) => void;
   addParticipant: (p: Participant) => void;
+  updateParticipant: (socketId: string, patch: Partial<Participant>) => void;
   removeParticipant: (socketId: string) => void;
   setStrokes: (strokes: CanvasStroke[]) => void;
   addStroke: (stroke: CanvasStroke) => void;
@@ -57,6 +58,10 @@ export const useClassroomStore = create<ClassroomRealtimeState>((set) => ({
       participants: s.participants.some((x) => x.socketId === p.socketId)
         ? s.participants
         : [...s.participants, p],
+    })),
+  updateParticipant: (socketId, patch) =>
+    set((s) => ({
+      participants: s.participants.map((p) => (p.socketId === socketId ? { ...p, ...patch } : p)),
     })),
   removeParticipant: (socketId) =>
     set((s) => ({

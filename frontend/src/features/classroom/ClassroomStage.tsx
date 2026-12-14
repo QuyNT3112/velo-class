@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import {
   BarChart2,
+  ChevronLeft,
+  ChevronRight,
   Hand,
   Maximize2,
   MessageSquare,
@@ -20,8 +22,10 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { AnnotationCanvas } from './AnnotationCanvas';
+import { VideoTile } from './VideoTile';
+import { useWebRTC } from './useWebRTC';
 import { useClassroomStore } from '@/store/useClassroomStore';
-import type { User } from '@/types';
+import type { Participant, User } from '@/types';
 
 interface ClassroomStageProps {
   roomId: string;
@@ -33,6 +37,17 @@ interface ClassroomStageProps {
 }
 
 const STICKERS = ['👍', '❤️', '🎉', '❓', '👏', '🔥'];
+const GALLERY_PAGE_SIZE = 8;
+
+function HiddenRemoteAudio({ stream }: { stream: MediaStream }) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.srcObject = stream;
+    }
+  }, [stream]);
+  return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
+}
 
 export function ClassroomStage({
   roomId,
@@ -52,7 +67,6 @@ export function ClassroomStage({
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
-  const localStreamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const panStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
   const pinchRef = useRef<{ dist: number; zoom: number } | null>(null);
@@ -67,7 +81,59 @@ export function ClassroomStage({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [pinnedSocketId, setPinnedSocketId] = useState<string | null>(null);
+  const [galleryPage, setGalleryPage] = useState(0);
   const [pollQuestion, setPollQuestion] = useState('Do you understand this derivation?');
+
+  const {
+    localCamStream,
+    localScreenStream,
+    remoteStreams,
+    startCamera,
+    stopCamera,
+    setMicEnabled,
+    startScreenShare,
+    stopScreenShare,
+  } = useWebRTC(roomId, socket, participants);
+
+  // Resolve camera & screen streams per participant
+  const mySocketId = socket?.id || '';
+  const getCameraStreamFor = (p: Participant): MediaStream | null => {
+    if (p.socketId === mySocketId || p.userId === currentUser.id) {
+      return localCamStream;
+    }
+    const list = remoteStreams[p.socketId] || [];
+    return list.find((s) => s.id !== p.screenStreamId) || null;
+  };
+
+  const remoteSharer = participants.find(
+    (p) => p.socketId !== mySocketId && p.isScreenSharing
+  );
+  const remoteScreenStream = remoteSharer
+    ? (remoteStreams[remoteSharer.socketId] || []).find(
+        (s) => !remoteSharer.screenStreamId || s.id === remoteSharer.screenStreamId
+      ) || null
+    : null;
+
+  const pinnedParticipant = pinnedSocketId
+    ? participants.find((p) => p.socketId === pinnedSocketId) || null
+    : null;
+  const pinnedStream = pinnedParticipant ? getCameraStreamFor(pinnedParticipant) : null;
+
+  const mainStageStream = localScreenStream || remoteScreenStream || pinnedStream || null;
+  const mainStageIsLocal =
+    Boolean(localScreenStream) ||
+    Boolean(
+      !remoteScreenStream &&
+        pinnedParticipant &&
+        (pinnedParticipant.socketId === mySocketId || pinnedParticipant.userId === currentUser.id)
+    );
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.srcObject = mainStageStream;
+    }
+  }, [mainStageStream]);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -76,7 +142,6 @@ export function ClassroomStage({
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     return () => {
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
-      localStreamRef.current?.getTracks().forEach((t) => t.stop());
     };
   }, []);
 
@@ -174,21 +239,14 @@ export function ClassroomStage({
   const toggleCamera = async () => {
     if (!videoOn) {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: audioOn });
-        localStreamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-        }
+        await startCamera(audioOn);
         setVideoOn(true);
         socket?.emit('media:toggle', { roomId, videoEnabled: true, audioEnabled: audioOn });
       } catch {
         // Camera unavailable in headless/no-cam environments
       }
     } else {
-      localStreamRef.current?.getVideoTracks().forEach((t) => t.stop());
-      if (videoRef.current && !screenSharing) {
-        videoRef.current.srcObject = null;
-      }
+      stopCamera();
       setVideoOn(false);
       socket?.emit('media:toggle', { roomId, videoEnabled: false });
     }
@@ -196,9 +254,7 @@ export function ClassroomStage({
 
   const toggleMic = () => {
     const next = !audioOn;
-    localStreamRef.current?.getAudioTracks().forEach((t) => {
-      t.enabled = next;
-    });
+    setMicEnabled(next);
     setAudioOn(next);
     socket?.emit('media:toggle', { roomId, audioEnabled: next });
   };
@@ -206,38 +262,31 @@ export function ClassroomStage({
   const toggleScreenShare = async () => {
     if (!screenSharing) {
       try {
-        const displayMediaOptions: DisplayMediaStreamOptions & {
-          video: MediaTrackConstraints & { displaySurface?: string };
-        } = {
-          video: { displaySurface: shareSurface },
-          audio: shareSystemAudio,
-        };
-        const stream = await navigator.mediaDevices.getDisplayMedia(displayMediaOptions);
-        localStreamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-        }
-        stream.getVideoTracks()[0].onended = () => {
+        const stream = await startScreenShare(shareSurface, shareSystemAudio, () => {
           setScreenSharing(false);
           socket?.emit('screen:share-stop', { roomId });
-        };
+        });
         setScreenSharing(true);
-        socket?.emit('screen:share-start', { roomId, surfaceType: shareSurface });
+        socket?.emit('screen:share-start', {
+          roomId,
+          surfaceType: shareSurface,
+          streamId: stream.id,
+        });
       } catch {
         // User cancelled screen picker
       }
     } else {
-      localStreamRef.current?.getTracks().forEach((t) => t.stop());
-      if (videoRef.current) videoRef.current.srcObject = null;
+      stopScreenShare();
       setScreenSharing(false);
       socket?.emit('screen:share-stop', { roomId });
     }
   };
 
   const toggleRecording = () => {
-    if (!isRecording && localStreamRef.current) {
+    const recordTarget = mainStageStream || localCamStream;
+    if (!isRecording && recordTarget) {
       const chunks: BlobPart[] = [];
-      const recorder = new MediaRecorder(localStreamRef.current);
+      const recorder = new MediaRecorder(recordTarget);
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunks.push(e.data);
       };
@@ -293,13 +342,19 @@ export function ClassroomStage({
             isFullscreen ? 'aspect-video max-h-full max-w-full' : ''
           } ${zoom > 1 ? 'cursor-grab active:cursor-grabbing' : ''}`}
         >
-          <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-contain" />
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted={mainStageIsLocal}
+            className="h-full w-full object-contain"
+          />
 
-          {!videoOn && !screenSharing && (
+          {!mainStageStream && (
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-slate-400">
               <p className="text-sm font-medium">Interactive Whiteboard &amp; Screen Stage</p>
               <p className="mt-1 text-xs text-slate-500">
-                Draw directly on the board or share Screen / Window / Browser Tab
+                Draw directly on the board, share Screen, or pin any camera below
               </p>
             </div>
           )}
@@ -507,6 +562,88 @@ export function ClassroomStage({
           ))}
         </div>
       </div>
+
+      {/* Multi-Camera Paginated Gallery (Scalable for Large Classes) */}
+      {(() => {
+        const sortedParticipants = [...participants].sort((a, b) => {
+          const aScore = (a.role === 'INSTRUCTOR' ? 4 : 0) + (a.videoEnabled ? 2 : 0);
+          const bScore = (b.role === 'INSTRUCTOR' ? 4 : 0) + (b.videoEnabled ? 2 : 0);
+          return bScore - aScore;
+        });
+        const totalPages = Math.max(1, Math.ceil(sortedParticipants.length / GALLERY_PAGE_SIZE));
+        const safePage = Math.min(galleryPage, totalPages - 1);
+        const visibleParticipants = sortedParticipants.slice(
+          safePage * GALLERY_PAGE_SIZE,
+          (safePage + 1) * GALLERY_PAGE_SIZE
+        );
+        const visibleIds = new Set(visibleParticipants.map((p) => p.socketId));
+        const hiddenAudioStreams = sortedParticipants
+          .filter(
+            (p) =>
+              !visibleIds.has(p.socketId) &&
+              p.socketId !== mySocketId &&
+              p.userId !== currentUser.id
+          )
+          .map((p) => getCameraStreamFor(p))
+          .filter((s): s is MediaStream => Boolean(s));
+
+        if (sortedParticipants.length === 0) return null;
+
+        return (
+          <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
+                Camera lớp học ({sortedParticipants.filter((p) => p.videoEnabled).length}/
+                {sortedParticipants.length} đang bật cam)
+              </span>
+              {totalPages > 1 && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safePage === 0}
+                    onClick={() => setGalleryPage((p) => Math.max(0, p - 1))}
+                    className="rounded border border-slate-300 p-1 disabled:opacity-40 dark:border-slate-700"
+                    aria-label="Previous camera page"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="text-[11px] text-slate-500">
+                    Trang {safePage + 1}/{totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages - 1}
+                    onClick={() => setGalleryPage((p) => Math.min(totalPages - 1, p + 1))}
+                    className="rounded border border-slate-300 p-1 disabled:opacity-40 dark:border-slate-700"
+                    aria-label="Next camera page"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              {visibleParticipants.map((p) => (
+                <VideoTile
+                  key={p.socketId}
+                  participant={p}
+                  stream={getCameraStreamFor(p)}
+                  isLocal={p.socketId === mySocketId || p.userId === currentUser.id}
+                  isPinned={pinnedSocketId === p.socketId}
+                  onTogglePin={() =>
+                    setPinnedSocketId((prev) => (prev === p.socketId ? null : p.socketId))
+                  }
+                />
+              ))}
+            </div>
+
+            {hiddenAudioStreams.map((stream) => (
+              <HiddenRemoteAudio key={stream.id} stream={stream} />
+            ))}
+          </div>
+        );
+      })()}
 
       {/* EdTech Additions Row: Hand-Raise Queue, Quick Polls & Breakout Rooms */}
       <div className="grid gap-3 md:grid-cols-3">

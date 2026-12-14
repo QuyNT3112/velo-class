@@ -105,6 +105,7 @@ export interface Participant {
   audioEnabled: boolean;
   videoEnabled: boolean;
   isScreenSharing: boolean;
+  screenStreamId?: string | null;
   engagementScore: number;
   breakoutRoomId: string | null;
 }
