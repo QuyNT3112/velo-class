@@ -29,6 +29,7 @@ export function QuestionBankPanel({
   const [examTitle, setExamTitle] = useState('Đề kiểm tra tổng hợp');
   const [numVariants, setNumVariants] = useState(2);
   const [numQuestions, setNumQuestions] = useState(10);
+  const [timeLimitMinutes, setTimeLimitMinutes] = useState(15);
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
   const [shuffleOptions, setShuffleOptions] = useState(true);
 
@@ -128,6 +129,7 @@ export function QuestionBankPanel({
         num_variants: numVariants,
         shuffle_questions: shuffleQuestions,
         shuffle_options: shuffleOptions,
+        time_limit_seconds: Math.max(60, Math.round(timeLimitMinutes * 60)),
         create_live_quizzes: createLiveQuizzes,
       });
       setResult(res);
@@ -312,7 +314,7 @@ export function QuestionBankPanel({
               className="w-full rounded-lg border border-slate-300 bg-transparent px-2.5 py-1.5 dark:border-slate-700"
             />
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-500">Số mã đề</label>
               <input
@@ -332,6 +334,19 @@ export function QuestionBankPanel({
                 max={200}
                 value={numQuestions}
                 onChange={(e) => setNumQuestions(Number(e.target.value))}
+                className="w-full rounded-lg border border-slate-300 bg-transparent px-2.5 py-1.5 dark:border-slate-700"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                Thời gian (phút)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={180}
+                value={timeLimitMinutes}
+                onChange={(e) => setTimeLimitMinutes(Math.max(1, Number(e.target.value) || 1))}
                 className="w-full rounded-lg border border-slate-300 bg-transparent px-2.5 py-1.5 dark:border-slate-700"
               />
             </div>

@@ -102,6 +102,7 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
   const [loadingSubmissions, setLoadingSubmissions] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number>(0);
   const [uploading, setUploading] = useState(false);
+  const [timeLimitMinutes, setTimeLimitMinutes] = useState<number>(15);
   const [error, setError] = useState<string | null>(null);
   const [subTab, setSubTab] = useState<'QUIZZES' | 'BANK'>('QUIZZES');
   const [isDraggingTex, setIsDraggingTex] = useState(false);
@@ -151,7 +152,15 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
     setUploading(true);
     setError(null);
     try {
-      const created = await api.uploadTexQuiz(token, classroomId, file, '', 'LIVE', 300);
+      const timeLimitSeconds = Math.max(60, Math.round(timeLimitMinutes * 60));
+      const created = await api.uploadTexQuiz(
+        token,
+        classroomId,
+        file,
+        '',
+        'LIVE',
+        timeLimitSeconds
+      );
       setQuizzes((prev) => [created, ...prev]);
       setSelectedQuiz(created);
       setTimeLeft(created.time_limit_seconds);
@@ -284,6 +293,20 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
                 Ngân hàng &amp; Trộn đề
               </button>
             </div>
+            <label className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              <Clock className="h-3.5 w-3.5 text-amber-500" />
+              <span>Thời gian:</span>
+              <input
+                type="number"
+                min={1}
+                max={180}
+                value={timeLimitMinutes}
+                onChange={(e) => setTimeLimitMinutes(Math.max(1, Number(e.target.value) || 1))}
+                className="w-12 rounded border border-slate-300 bg-transparent px-1.5 py-0.5 text-center text-xs font-semibold dark:border-slate-600"
+                aria-label="Thời gian làm bài (phút)"
+              />
+              <span>phút</span>
+            </label>
             <button
               type="button"
               onClick={handleDownloadTemplate}

@@ -243,6 +243,7 @@ export const api = {
       num_variants: number;
       shuffle_questions: boolean;
       shuffle_options: boolean;
+      time_limit_seconds?: number;
       create_live_quizzes: boolean;
     }
   ) =>
