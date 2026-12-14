@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Award, CheckCircle2, Clock, FileUp, Trophy, XCircle } from 'lucide-react';
+import { Award, CheckCircle2, Clock, Download, FileUp, Trophy, XCircle } from 'lucide-react';
 import { MathText } from '@/components/MathText';
 import { api } from '@/lib/api';
 import type { LeaderboardEntry, QuestionPublic, QuestionReview, Quiz, QuizSubmission, User } from '@/types';
@@ -9,6 +9,61 @@ import type { LeaderboardEntry, QuestionPublic, QuestionReview, Quiz, QuizSubmis
 function isQuestionReview(q: QuestionPublic | QuestionReview): q is QuestionReview {
   return 'correct_answer' in q && 'explanation_latex' in q;
 }
+
+const VELOCLASS_TEX_TEMPLATE = `\\documentclass[12pt,a4paper]{article}
+\\usepackage[utf8]{inputenc}
+\\usepackage[vietnamese]{babel}
+\\usepackage{amsmath,amssymb}
+
+% ============================================================================
+% MẪU ĐỀ TRẮC NGHIỆM CHUẨN VELOCLASS (.tex)
+% Hướng dẫn nhanh:
+% - Mỗi câu hỏi đặt trong: \\begin{question}[points=1.0] ... \\end{question}
+% - Các lựa chọn: \\choice{A}{Nội dung A} \\choice{B}{...} \\choice{C}{...} \\choice{D}{...}
+% - Đáp án đúng: \\answer{A}
+% - Lời giải chi tiết (hỗ trợ KaTeX): \\explanation{...}
+% - Công thức toán inline: $...$, công thức khối: $$...$$
+% - Dùng \\% nếu muốn hiển thị ký tự phần trăm (vì % là comment trong LaTeX)
+% ============================================================================
+
+\\begin{document}
+
+\\section*{BÀI KIỂM TRA TRẮC NGHIỆM MẪU}
+
+\\begin{question}[points=1.0]
+Một vật nhỏ dao động điều hòa theo phương trình $x = 5\\cos\\left(4\\pi t + \\frac{\\pi}{3}\\right)$ (cm). Tần số góc và pha ban đầu của dao động lần lượt là:
+\\choice{A}{$\\omega = 4\\pi \\text{ rad/s}$ và $\\varphi = \\frac{\\pi}{3} \\text{ rad}$}
+\\choice{B}{$\\omega = 2 \\text{ Hz}$ và $\\varphi = -\\frac{\\pi}{3} \\text{ rad}$}
+\\choice{C}{$\\omega = 4\\pi \\text{ rad/s}$ và $\\varphi = 5 \\text{ rad}$}
+\\choice{D}{$\\omega = 5 \\text{ rad/s}$ và $\\varphi = \\frac{\\pi}{3} \\text{ rad}$}
+\\answer{A}
+\\explanation{So sánh với phương trình tổng quát $x = A\\cos(\\omega t + \\varphi)$, ta có biên độ $A = 5\\text{ cm}$, tần số góc $\\omega = 4\\pi\\text{ rad/s}$ và pha ban đầu $\\varphi = \\frac{\\pi}{3}\\text{ rad}$.}
+\\end{question}
+
+\\begin{question}[points=1.5]
+Tính giá trị của tích phân xác định sau:
+$$I = \\int_{0}^{\\frac{\\pi}{2}} \\sin^2(x)\\cos(x)\\,dx$$
+\\choice{A}{$\\frac{1}{2}$}
+\\choice{B}{$\\frac{1}{3}$}
+\\choice{C}{$\\frac{1}{4}$}
+\\choice{D}{$1$}
+\\answer{B}
+\\explanation{Đặt $u = \\sin(x) \\Rightarrow du = \\cos(x)\\,dx$. Đổi cận: $x = 0 \\Rightarrow u = 0$; $x = \\frac{\\pi}{2} \\Rightarrow u = 1$. Khi đó:
+$$I = \\int_{0}^{1} u^2\\,du = \\left.\\frac{u^3}{3}\\right|_{0}^{1} = \\frac{1}{3}$$}
+\\end{question}
+
+\\begin{question}[points=1.0]
+Trong giao thoa sóng cơ học với hai nguồn kết hợp cùng pha $S_1, S_2$ có bước sóng $\\lambda$. Điều kiện để một điểm $M$ cách hai nguồn những khoảng $d_1, d_2$ dao động với biên độ cực đại là:
+\\choice{A}{$d_2 - d_1 = \\left(k + \\frac{1}{2}\\right)\\lambda$ với $k \\in \\mathbb{Z}$}
+\\choice{B}{$d_2 - d_1 = k\\frac{\\lambda}{2}$ với $k \\in \\mathbb{Z}$}
+\\choice{C}{$d_2 - d_1 = k\\lambda$ với $k \\in \\mathbb{Z}$}
+\\choice{D}{$d_2 + d_1 = k\\lambda$ với $k \\in \\mathbb{Z}$}
+\\answer{C}
+\\explanation{Hai nguồn cùng pha nên cực đại giao thoa xuất hiện tại các điểm có hiệu đường đi bằng một số nguyên lần bước sóng: $d_2 - d_1 = k\\lambda$ ($k \\in \\mathbb{Z}$).}
+\\end{question}
+
+\\end{document}
+`;
 
 interface QuizEngineProps {
   classroomId: string;
@@ -38,6 +93,18 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
     const timer = setInterval(() => setTimeLeft((t) => Math.max(0, t - 1)), 1000);
     return () => clearInterval(timer);
   }, [selectedQuiz, submission, timeLeft]);
+
+  const handleDownloadTemplate = () => {
+    const blob = new Blob([VELOCLASS_TEX_TEMPLATE], { type: 'text/x-tex;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'veloclass-quiz-template.tex';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
 
   const handleUploadTex = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -89,11 +156,21 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
           </p>
         </div>
         {currentUser.role === 'INSTRUCTOR' && (
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
-            <FileUp className="h-4 w-4" />
-            {uploading ? 'Parsing .tex...' : 'Upload .tex Quiz'}
-            <input type="file" accept=".tex" onChange={handleUploadTex} className="hidden" />
-          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadTemplate}
+              className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <Download className="h-4 w-4" />
+              Download .tex Template
+            </button>
+            <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
+              <FileUp className="h-4 w-4" />
+              {uploading ? 'Parsing .tex...' : 'Upload .tex Quiz'}
+              <input type="file" accept=".tex" onChange={handleUploadTex} className="hidden" />
+            </label>
+          </div>
         )}
       </div>
 

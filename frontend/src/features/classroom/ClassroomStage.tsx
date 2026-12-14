@@ -5,14 +5,19 @@ import type { Socket } from 'socket.io-client';
 import {
   BarChart2,
   Hand,
+  Maximize2,
   MessageSquare,
   Mic,
   MicOff,
+  Minimize2,
   MonitorUp,
   Radio,
+  RotateCcw,
   Users2,
   Video,
   VideoOff,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { AnnotationCanvas } from './AnnotationCanvas';
 import { useClassroomStore } from '@/store/useClassroomStore';
@@ -46,8 +51,11 @@ export function ClassroomStage({
   } = useClassroomStore();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const panStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const pinchRef = useRef<{ dist: number; zoom: number } | null>(null);
 
   const [audioOn, setAudioOn] = useState(true);
   const [videoOn, setVideoOn] = useState(false);
@@ -56,13 +64,112 @@ export function ClassroomStage({
   const [shareSystemAudio, setShareSystemAudio] = useState(true);
   const [handRaised, setHandRaised] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [zoom, setZoom] = useState<number>(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [pollQuestion, setPollQuestion] = useState('Do you understand this derivation?');
 
   useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(document.fullscreenElement === stageContainerRef.current);
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
     return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
     };
   }, []);
+
+  const clampPan = (nextX: number, nextY: number, targetZoom: number) => {
+    const container = stageContainerRef.current;
+    if (!container || targetZoom <= 1) return { x: 0, y: 0 };
+    const maxX = (container.clientWidth * (targetZoom - 1)) / 2;
+    const maxY = (container.clientHeight * (targetZoom - 1)) / 2;
+    return {
+      x: Math.min(maxX, Math.max(-maxX, nextX)),
+      y: Math.min(maxY, Math.max(-maxY, nextY)),
+    };
+  };
+
+  const applyZoom = (nextZoom: number) => {
+    const clamped = Math.min(3, Math.max(1, Math.round(nextZoom * 100) / 100));
+    setZoom(clamped);
+    setPan((prev) => clampPan(prev.x, prev.y, clamped));
+  };
+
+  const resetZoomPan = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const toggleFullscreen = async () => {
+    const el = stageContainerRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement === el) {
+        await document.exitFullscreen();
+      } else if (el.requestFullscreen) {
+        await el.requestFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen errors if blocked by browser policy
+    }
+  };
+
+  const handlePanStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (zoom <= 1 || e.pointerType === 'touch') return;
+    if ((e.target as HTMLElement).closest('button, input, select, label')) return;
+    panStartRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
+  };
+
+  const handlePanMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!panStartRef.current || zoom <= 1) return;
+    const dx = e.clientX - panStartRef.current.x;
+    const dy = e.clientY - panStartRef.current.y;
+    setPan(clampPan(panStartRef.current.panX + dx, panStartRef.current.panY + dy, zoom));
+  };
+
+  const handlePanEnd = () => {
+    panStartRef.current = null;
+  };
+
+  const getTouchDistance = (touches: React.TouchList) => {
+    const dx = touches[0].clientX - touches[1].clientX;
+    const dy = touches[0].clientY - touches[1].clientY;
+    return Math.hypot(dx, dy);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button, input, select, label')) return;
+    if (e.touches.length === 2) {
+      pinchRef.current = { dist: getTouchDistance(e.touches), zoom };
+      panStartRef.current = null;
+    } else if (e.touches.length === 1 && zoom > 1) {
+      panStartRef.current = {
+        x: e.touches[0].clientX,
+        y: e.touches[0].clientY,
+        panX: pan.x,
+        panY: pan.y,
+      };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2 && pinchRef.current) {
+      const dist = getTouchDistance(e.touches);
+      const scale = dist / pinchRef.current.dist;
+      applyZoom(pinchRef.current.zoom * scale);
+    } else if (e.touches.length === 1 && panStartRef.current && zoom > 1) {
+      const dx = e.touches[0].clientX - panStartRef.current.x;
+      const dy = e.touches[0].clientY - panStartRef.current.y;
+      setPan(clampPan(panStartRef.current.panX + dx, panStartRef.current.panY + dy, zoom));
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length < 2) pinchRef.current = null;
+    if (e.touches.length === 0) panStartRef.current = null;
+  };
 
   const toggleCamera = async () => {
     if (!videoOn) {
@@ -161,19 +268,108 @@ export function ClassroomStage({
       )}
 
       {/* Main Stage: Video / Screen Share + Synchronized Canvas Overlay */}
-      <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-xl">
-        <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-contain" />
+      <div
+        ref={stageContainerRef}
+        className={`relative overflow-hidden border border-slate-800 bg-slate-950 shadow-xl ${
+          isFullscreen
+            ? 'flex h-screen w-screen items-center justify-center rounded-none'
+            : 'aspect-video w-full rounded-2xl'
+        }`}
+      >
+        <div
+          onPointerDown={handlePanStart}
+          onPointerMove={handlePanMove}
+          onPointerUp={handlePanEnd}
+          onPointerCancel={handlePanEnd}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          style={{
+            transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+            transformOrigin: 'center center',
+            touchAction: zoom > 1 ? 'none' : 'auto',
+          }}
+          className={`relative h-full w-full transition-transform duration-75 ${
+            isFullscreen ? 'aspect-video max-h-full max-w-full' : ''
+          } ${zoom > 1 ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        >
+          <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-contain" />
 
-        {!videoOn && !screenSharing && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-slate-400">
-            <p className="text-sm font-medium">Interactive Whiteboard &amp; Screen Stage</p>
-            <p className="mt-1 text-xs text-slate-500">
-              Draw directly on the board or share Screen / Window / Browser Tab
-            </p>
-          </div>
-        )}
+          {!videoOn && !screenSharing && (
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-slate-400">
+              <p className="text-sm font-medium">Interactive Whiteboard &amp; Screen Stage</p>
+              <p className="mt-1 text-xs text-slate-500">
+                Draw directly on the board or share Screen / Window / Browser Tab
+              </p>
+            </div>
+          )}
 
-        <AnnotationCanvas roomId={roomId} userRole={currentUser.role} socket={socket} />
+          <AnnotationCanvas roomId={roomId} userRole={currentUser.role} socket={socket} />
+        </div>
+
+        {/* Zoom / Pan & Fullscreen Controls */}
+        <div className="absolute right-3 top-3 z-20 flex flex-wrap items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/85 px-2 py-1 text-[11px] text-white shadow-lg backdrop-blur">
+          {[1, 1.5, 2].map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => applyZoom(preset)}
+              className={`rounded px-1.5 py-0.5 font-medium transition ${
+                Math.abs(zoom - preset) < 0.05
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-300 hover:bg-slate-800'
+              }`}
+              title={`Zoom ${preset}x`}
+            >
+              {preset}x
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => applyZoom(zoom - 0.25)}
+            disabled={zoom <= 1}
+            className="rounded p-1 text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+            aria-label="Zoom out"
+            title="Zoom out"
+          >
+            <ZoomOut className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => applyZoom(zoom + 0.25)}
+            disabled={zoom >= 3}
+            className="rounded p-1 text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+            aria-label="Zoom in"
+            title="Zoom in"
+          >
+            <ZoomIn className="h-3.5 w-3.5" />
+          </button>
+          {(zoom > 1 || pan.x !== 0 || pan.y !== 0) && (
+            <button
+              type="button"
+              onClick={resetZoomPan}
+              className="rounded p-1 text-slate-300 hover:bg-slate-800"
+              aria-label="Reset zoom"
+              title="Reset zoom & pan"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <div className="mx-0.5 h-3.5 w-px bg-slate-700" />
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="flex items-center gap-1 rounded px-1.5 py-0.5 font-medium text-slate-200 hover:bg-slate-800"
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-3.5 w-3.5" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" />
+            )}
+          </button>
+        </div>
 
         {/* Floating Animated Sticker Reactions */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">

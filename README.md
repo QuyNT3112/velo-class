@@ -22,13 +22,17 @@
 
 ### Module B: Phòng học ảo Thời gian thực (Node.js + Next.js)
 - **Điều khiển Media & Chia sẻ màn hình chi tiết:** Bật/tắt mic, camera; hỗ trợ `getDisplayMedia` cho phép chọn chia sẻ **Entire Screen**, **App Window**, hoặc **Browser Tab** kèm tùy chọn chia sẻ âm thanh hệ thống.
-- **Bảng vẽ tương tác đè trên màn hình (Annotation Overlay):** Bút vẽ tự do (chỉnh màu, độ dày), bút nhớ dòng (Highlighter), con trỏ Laser tự mờ sau 2 giây, hình học (Chữ nhật, Tròn, Mũi tên), chèn Text, Tẩy, Undo/Redo, Clear All và nút khóa/mở quyền vẽ của học viên dành riêng cho Giảng viên.
+- **Bảng vẽ tương tác đè trên màn hình (Annotation Overlay):** Nút bật/tắt chế độ bút vẽ (`Bút vẽ` / `Đang vẽ`), bút vẽ tự do (chỉnh màu, độ dày), bút nhớ dòng (Highlighter), con trỏ Laser tự mờ sau 2 giây, hình học (Chữ nhật, Tròn, Mũi tên), chèn Text, Tẩy, Undo/Redo, Clear All và nút khóa/mở quyền vẽ của học viên dành riêng cho Giảng viên.
+- **Fullscreen Stage & Zoom/Pan (Tối ưu cho Mobile/Tablet):**
+  - Nút **Fullscreen** phóng to toàn bộ khung Stage (bao gồm cả video/màn hình chia sẻ, lớp bảng vẽ `AnnotationCanvas` và sticker bay nổi).
+  - Bộ điều khiển **Zoom / Pan** (`1x`, `1.5x`, `2x`, tăng/giảm `1x–3x`, nút Reset), hỗ trợ kéo để di chuyển vùng xem khi phóng to và thao tác **pinch-to-zoom** bằng 2 ngón tay trên điện thoại/máy tính bảng mà vẫn giữ chuẩn tỷ lệ nét vẽ.
 - **Sticker & Biểu cảm bay:** Gửi emoji (`👍`, `❤️`, `🎉`, `❓`, `👏`, `🔥`) hiển thị nổi đồng bộ cho toàn bộ phòng học.
-- **Chat 2 chế độ (Dual-Mode Chat):**
+- **Chat 2 chế độ (Dual-Mode Chat) có thể thu gọn:** Khung chat dạng drawer đóng/mở linh hoạt kèm huy hiệu đếm tin nhắn chưa đọc:
   - *Public Class Chat:* Hỗ trợ render công thức toán học LaTeX (`$...$`, `$$...$$`) qua KaTeX.
   - *Private 1-on-1 DM:* Chọn từng người tham gia để nhắn riêng, định tuyến bảo mật qua Socket ID kèm huy hiệu đếm tin nhắn chưa đọc.
 
 ### Module C: LaTeX-to-Interactive Quiz Engine
+- **Tải mẫu đề `.tex` chuẩn (`Download .tex Template`):** Giảng viên có thể tải trực tiếp file mẫu `veloclass-quiz-template.tex` ngay tại giao diện Quiz Engine để soạn đề theo đúng cú pháp của hệ thống.
 - **Custom LaTeX Parser:** Bộ phân tích cân bằng ngoặc `{...}` trong `backend-python/app/services/latex_parser.py` xử lý chính xác câu hỏi, `[points=...]`, `\choice{...}{...}`, `\answer{...}`, `\explanation{...}`, công thức lồng nhau (`\frac`, `\left...\right`, `\int`, `\mathbb{Z}`), bỏ qua comment `%` nhưng giữ nguyên `\%`, và báo lỗi chi tiết khi sai cú pháp.
 - **Thi trực tiếp & Chấm điểm tự động:** Đếm ngược thời gian, tự động chấm điểm khi nộp bài, cập nhật **Leaderboard** tức thì và hiển thị lời giải từng bước bằng KaTeX.
 
@@ -45,7 +49,7 @@
 ### Kiểm thử tự động đã vượt qua
 - **Python (`pytest`):** 4/4 test cases pass — bao gồm kiểm thử thực tế với file `edu-test.tex` (3 câu hỏi, tổng 3.5 điểm) và luồng E2E API.
 - **Node.js (`jest` + `socket.io-client`):** 3/3 test cases pass — kiểm tra Public/Private chat routing, khóa quyền vẽ và dọn dẹp state phòng.
-- **Frontend (`vitest` + `tsc --noEmit` + `next build`):** 3/3 component/flow tests pass, kiểm tra strict TypeScript và build production thành công.
+- **Frontend (`vitest` + `tsc --noEmit` + `next build`):** 4/4 component/flow tests pass, kiểm tra strict TypeScript và build production thành công.
 
 ---
 
@@ -86,7 +90,30 @@ docker-compose up --build
 - Python Core API (Swagger): `http://localhost:8000/docs`
 - Node.js Realtime Server: `http://localhost:4000/health`
 
-### Chạy & Test cục bộ từng service
+### Chạy toàn bộ dự án cục bộ (không cần Docker)
+Mặc định `backend-python` dùng SQLite (`veloclass.db`) và lưu file cục bộ (`./storage`), `backend-node` chạy bộ nhớ trong (`RoomStore`), nên có thể chạy trực tiếp bằng 3 terminal:
+
+```bash
+# Terminal 1 — Python Core API (cổng 8000)
+cd backend-python
+.venv\Scripts\activate      # macOS/Linux: source .venv/bin/activate
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+# Terminal 2 — Node.js Realtime Server (cổng 4000)
+cd backend-node
+npm start
+
+# Terminal 3 — Next.js Frontend (cổng 3000)
+cd frontend
+npm run dev                 # hoặc: npm run build && npm run start
+```
+
+Sau khi cả 3 dịch vụ khởi động:
+- **Frontend:** `http://localhost:3000`
+- **Python Core API (Swagger):** `http://localhost:8000/docs` (health: `http://localhost:8000/health`)
+- **Node.js Realtime Server:** `http://localhost:4000/health`
+
+### Cài đặt & Test từng service
 ```bash
 # 1. Python Backend
 cd backend-python
