@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { BadgeCheck, FileText, FileUp, MessageSquare, ThumbsUp } from 'lucide-react';
+import { BadgeCheck, FileText, FileUp, MessageSquare, ThumbsUp, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { DocumentComment, DocumentItem, User } from '@/types';
 
@@ -119,6 +119,10 @@ export function DocumentHub({ classroomId, token, currentUser }: DocumentHubProp
   const [comments, setComments] = useState<DocumentComment[]>([]);
   const [newComment, setNewComment] = useState('');
   const [moduleName, setModuleName] = useState('Module 1');
+  const [isDragging, setIsDragging] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const dragCounterRef = React.useRef(0);
 
   useEffect(() => {
     api.listDocuments(token, classroomId).then(setDocs).catch(() => {});
@@ -129,12 +133,100 @@ export function DocumentHub({ classroomId, token, currentUser }: DocumentHubProp
     api.listComments(token, selectedDoc.id).then(setComments).catch(() => {});
   }, [selectedDoc, token]);
 
+  useEffect(() => {
+    const preventBrowserFileDrop = (e: DragEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('dragover', preventBrowserFileDrop);
+    window.addEventListener('drop', preventBrowserFileDrop);
+    return () => {
+      window.removeEventListener('dragover', preventBrowserFileDrop);
+      window.removeEventListener('drop', preventBrowserFileDrop);
+    };
+  }, []);
+
+  const uploadFiles = async (files: FileList | File[]) => {
+    const allowedExt = ['.pdf', '.tex', '.txt', '.md'];
+    const validFiles = Array.from(files).filter((file) =>
+      allowedExt.some((ext) => file.name.toLowerCase().endsWith(ext))
+    );
+    if (validFiles.length === 0) {
+      setUploadError('Chỉ hỗ trợ file .pdf, .tex, .txt hoặc .md');
+      return;
+    }
+
+    setUploading(true);
+    setUploadError(null);
+    try {
+      let lastUploaded: DocumentItem | null = null;
+      for (const file of validFiles) {
+        const uploaded = await api.uploadDocument(token, classroomId, file.name, moduleName, file);
+        setDocs((prev) => [uploaded, ...prev]);
+        lastUploaded = uploaded;
+      }
+      if (lastUploaded) setSelectedDoc(lastUploaded);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Tải tài liệu thất bại');
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const uploaded = await api.uploadDocument(token, classroomId, file.name, moduleName, file);
-    setDocs((prev) => [uploaded, ...prev]);
-    setSelectedDoc(uploaded);
+    if (!e.target.files?.length) return;
+    await uploadFiles(e.target.files);
+    e.target.value = '';
+  };
+
+  const handleDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
+    if (currentUser.role !== 'INSTRUCTOR') return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current += 1;
+    setIsDragging(true);
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = currentUser.role === 'INSTRUCTOR' ? 'copy' : 'none';
+    }
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    if (currentUser.role !== 'INSTRUCTOR') return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+    if (dragCounterRef.current === 0) {
+      setIsDragging(false);
+    }
+  };
+
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    if (currentUser.role !== 'INSTRUCTOR') return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current = 0;
+    setIsDragging(false);
+    if (e.dataTransfer.files?.length) {
+      await uploadFiles(e.dataTransfer.files);
+    }
+  };
+
+  const handleDeleteDoc = async (docId: string) => {
+    setUploadError(null);
+    try {
+      await api.deleteDocument(token, docId);
+      setDocs((prev) => prev.filter((d) => d.id !== docId));
+      if (selectedDoc?.id === docId) {
+        setSelectedDoc(null);
+        setComments([]);
+      }
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Xoá tài liệu thất bại');
+    }
   };
 
   const refreshComments = async () => {
@@ -153,47 +245,111 @@ export function DocumentHub({ classroomId, token, currentUser }: DocumentHubProp
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className="grid gap-4 lg:grid-cols-3"
+    >
       {/* Document List */}
-      <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      <div
+        className={`space-y-3 rounded-xl border bg-white p-4 transition dark:bg-slate-900 ${
+          isDragging
+            ? 'border-indigo-500 ring-2 ring-indigo-500/30'
+            : 'border-slate-200 dark:border-slate-800'
+        }`}
+      >
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold">Document Repository</h3>
           {currentUser.role === 'INSTRUCTOR' && (
-            <label className="flex cursor-pointer items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white">
-              <FileUp className="h-3.5 w-3.5" /> Upload PDF
-              <input type="file" accept=".pdf,.tex,.txt,.md" onChange={handleUpload} className="hidden" />
+            <label className="flex cursor-pointer items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700">
+              <FileUp className="h-3.5 w-3.5" /> {uploading ? 'Uploading...' : 'Upload PDF'}
+              <input
+                type="file"
+                accept=".pdf,.tex,.txt,.md"
+                multiple
+                onChange={handleUpload}
+                className="hidden"
+              />
             </label>
           )}
         </div>
 
         {currentUser.role === 'INSTRUCTOR' && (
-          <input
-            type="text"
-            value={moduleName}
-            onChange={(e) => setModuleName(e.target.value)}
-            placeholder="Module / Chapter name"
-            className="w-full rounded-lg border border-slate-300 bg-transparent px-2.5 py-1 text-xs dark:border-slate-700"
-          />
+          <>
+            <input
+              type="text"
+              value={moduleName}
+              onChange={(e) => setModuleName(e.target.value)}
+              placeholder="Module / Chapter name"
+              className="w-full rounded-lg border border-slate-300 bg-transparent px-2.5 py-1 text-xs dark:border-slate-700"
+            />
+            <label
+              className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed px-3 py-4 text-center text-xs transition ${
+                isDragging
+                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
+                  : 'border-slate-300 text-slate-500 hover:border-indigo-400 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800/40'
+              }`}
+            >
+              <FileUp className="mb-1 h-5 w-5 text-indigo-500" />
+              <span className="font-medium">
+                {uploading
+                  ? 'Đang tải tài liệu lên...'
+                  : isDragging
+                    ? 'Thả file vào đây để tải lên'
+                    : 'Kéo thả file PDF / .tex / .md vào đây hoặc bấm để chọn'}
+              </span>
+              <span className="mt-0.5 text-[10px] text-slate-400">Hỗ trợ nhiều file cùng lúc</span>
+              <input
+                type="file"
+                accept=".pdf,.tex,.txt,.md"
+                multiple
+                onChange={handleUpload}
+                className="hidden"
+              />
+            </label>
+            {uploadError && (
+              <div className="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
+                {uploadError}
+              </div>
+            )}
+          </>
         )}
 
         <div className="space-y-1.5">
           {docs.map((d) => (
-            <button
+            <div
               key={d.id}
-              type="button"
-              onClick={() => setSelectedDoc(d)}
-              className={`flex w-full items-center gap-2 rounded-lg border p-2.5 text-left text-xs ${
+              className={`flex w-full items-center gap-2 rounded-lg border p-2.5 text-xs ${
                 selectedDoc?.id === d.id
                   ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40'
                   : 'border-slate-200 dark:border-slate-800'
               }`}
             >
-              <FileText className="h-4 w-4 shrink-0 text-indigo-500" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-semibold">{d.title}</div>
-                <div className="text-[10px] text-slate-400">{d.module_name}</div>
-              </div>
-            </button>
+              <button
+                type="button"
+                onClick={() => setSelectedDoc(d)}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+              >
+                <FileText className="h-4 w-4 shrink-0 text-indigo-500" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-semibold">{d.title}</div>
+                  <div className="text-[10px] text-slate-400">{d.module_name}</div>
+                </div>
+              </button>
+              {currentUser.role === 'INSTRUCTOR' && (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteDoc(d.id)}
+                  className="shrink-0 rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                  aria-label={`Delete ${d.title}`}
+                  title="Xoá tài liệu"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           ))}
         </div>
       </div>

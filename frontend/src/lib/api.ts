@@ -106,6 +106,9 @@ export const api = {
 
   getDocumentDownloadUrl: (documentId: string) => `${API_BASE}/documents/${documentId}/download`,
 
+  deleteDocument: (token: string, documentId: string) =>
+    request<void>(`/documents/${documentId}`, { method: 'DELETE' }, token),
+
   listComments: (token: string, documentId: string) =>
     request<DocumentComment[]>(`/documents/${documentId}/comments`, {}, token),
 

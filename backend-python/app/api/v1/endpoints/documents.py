@@ -1,7 +1,7 @@
 from typing import Dict, List
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy import desc, select
+from sqlalchemy import delete, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user, require_instructor
 from app.core.database import get_db
@@ -58,6 +58,7 @@ async def list_documents(
 @router.get("/{document_id}/download")
 async def download_document(
     document_id: str,
+    download: bool = False,
     db: AsyncSession = Depends(get_db),
 ) -> FileResponse:
     """Stream document file for in-browser PDF viewing or download."""
@@ -71,6 +72,9 @@ async def download_document(
     if not file_path.exists():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stored file missing")
 
+    media_type = "application/pdf" if file_path.suffix.lower() == ".pdf" else doc.content_type
+    disposition = "attachment" if download else "inline"
+
     telemetry.emit_background(
         topic="veloclass.document.events",
         event_type="document_viewed",
@@ -79,7 +83,33 @@ async def download_document(
         session_id=doc.id,
         payload={"document_id": doc.id, "title": doc.title, "view_seconds": 60},
     )
-    return FileResponse(path=str(file_path), media_type=doc.content_type, filename=file_path.name)
+    return FileResponse(
+        path=str(file_path),
+        media_type=media_type,
+        filename=file_path.name,
+        content_disposition_type=disposition,
+    )
+
+
+@router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_document(
+    document_id: str,
+    _: User = Depends(require_instructor),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Delete a document, its comments, and its stored file (Instructor only)."""
+    res = await db.execute(select(Document).where(Document.id == document_id))
+    doc = res.scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+
+    await db.execute(delete(DocumentComment).where(DocumentComment.document_id == document_id))
+    await db.delete(doc)
+    await db.commit()
+
+    storage = StorageService()
+    file_path = storage.resolve_path(doc.file_path)
+    file_path.unlink(missing_ok=True)
 
 
 @router.get("/{document_id}/comments", response_model=List[CommentResponse])

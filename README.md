@@ -37,7 +37,7 @@
 - **Thi trực tiếp & Chấm điểm tự động:** Đếm ngược thời gian, tự động chấm điểm khi nộp bài, cập nhật **Leaderboard** tức thì và hiển thị lời giải từng bước bằng KaTeX.
 
 ### Module D: Kho tài liệu & Hỏi đáp phân cấp
-- Upload tài liệu/PDF phân theo `module_name`, xem trực tiếp trên trình duyệt (`<iframe>`).
+- Upload tài liệu/PDF phân theo `module_name` bằng nút chọn file hoặc **kéo thả trực tiếp (Drag & Drop)** nhiều file cùng lúc; xem PDF trực tiếp (`inline`) trên trình duyệt (`<iframe>`) và hỗ trợ **xoá tài liệu** (kèm bình luận & file lưu trữ) dành cho Giảng viên.
 - Hệ thống bình luận đa cấp (nested replies), nút upvote hữu ích và huy hiệu **Verified Answer** do Giảng viên xác nhận.
 
 ### Module E: Tính năng EdTech mở rộng
