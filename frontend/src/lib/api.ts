@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/store/useAuthStore';
 import type {
   ClassAnalytics,
   Classroom,
@@ -12,23 +13,72 @@ import type {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
+let refreshPromise: Promise<string | null> | null = null;
+
+async function tryRefreshAccessToken(): Promise<string | null> {
+  if (refreshPromise) return refreshPromise;
+  const { refreshToken, setSession, logout } = useAuthStore.getState();
+  if (!refreshToken) {
+    logout();
+    return null;
+  }
+
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+      if (!res.ok) {
+        logout();
+        return null;
+      }
+      const data = (await res.json()) as TokenResponse;
+      setSession(data.user, data.access_token, data.refresh_token);
+      return data.access_token;
+    } catch {
+      logout();
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
   token?: string | null
 ): Promise<T> {
-  const headers = new Headers(options.headers);
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-  if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
+  const buildHeaders = (authToken?: string | null) => {
+    const headers = new Headers(options.headers);
+    if (authToken) {
+      headers.set('Authorization', `Bearer ${authToken}`);
+    }
+    if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    return headers;
+  };
+
+  let res = await fetch(`${API_BASE}${path}`, { ...options, headers: buildHeaders(token) });
+
+  if (res.status === 401 && token && path !== '/auth/refresh') {
+    const newToken = await tryRefreshAccessToken();
+    if (newToken) {
+      res = await fetch(`${API_BASE}${path}`, { ...options, headers: buildHeaders(newToken) });
+    }
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   if (!res.ok) {
     const errBody = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(errBody.detail || `Request failed (${res.status})`);
+  }
+  if (res.status === 204) {
+    return undefined as T;
   }
   return (await res.json()) as T;
 }

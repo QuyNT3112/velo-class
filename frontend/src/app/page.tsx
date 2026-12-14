@@ -164,20 +164,36 @@ export default function HomePage() {
     }
   };
 
+  const [classroomError, setClassroomError] = useState<string | null>(null);
+
   const handleCreateClassroom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!accessToken || !newClassTitle.trim()) return;
-    const created = await api.createClassroom(accessToken, newClassTitle.trim(), 'Live VeloClass Room');
-    setClassrooms((prev) => [created, ...prev]);
-    setNewClassTitle('');
+    setClassroomError(null);
+    try {
+      const created = await api.createClassroom(
+        accessToken,
+        newClassTitle.trim(),
+        'Live VeloClass Room'
+      );
+      setClassrooms((prev) => [created, ...prev]);
+      setNewClassTitle('');
+    } catch (err) {
+      setClassroomError(err instanceof Error ? err.message : 'Không thể tạo lớp học');
+    }
   };
 
   const handleJoinClassroom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!accessToken || !joinCode.trim()) return;
-    const joined = await api.joinClassroom(accessToken, joinCode.trim());
-    setClassrooms((prev) => (prev.some((c) => c.id === joined.id) ? prev : [joined, ...prev]));
-    setJoinCode('');
+    setClassroomError(null);
+    try {
+      const joined = await api.joinClassroom(accessToken, joinCode.trim());
+      setClassrooms((prev) => (prev.some((c) => c.id === joined.id) ? prev : [joined, ...prev]));
+      setJoinCode('');
+    } catch (err) {
+      setClassroomError(err instanceof Error ? err.message : 'Không thể tham gia lớp học');
+    }
   };
 
   if (!user || !accessToken) {
@@ -401,6 +417,11 @@ export default function HomePage() {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {classroomError && (
+                <div className="col-span-full rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
+                  {classroomError}
+                </div>
+              )}
               {classrooms.length === 0 ? (
                 <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
                   <GraduationCap className="mx-auto h-10 w-10 text-indigo-500" />
@@ -418,13 +439,20 @@ export default function HomePage() {
                     <button
                       type="button"
                       onClick={async () => {
-                        const created = await api.createClassroom(
-                          accessToken,
-                          'Physics 101 — Oscillations & Waves',
-                          'Interactive VeloClass Room'
-                        );
-                        setClassrooms((prev) => [created, ...prev]);
-                        setActiveClassroom(created);
+                        setClassroomError(null);
+                        try {
+                          const created = await api.createClassroom(
+                            accessToken,
+                            'Physics 101 — Oscillations & Waves',
+                            'Interactive VeloClass Room'
+                          );
+                          setClassrooms((prev) => [created, ...prev]);
+                          setActiveClassroom(created);
+                        } catch (err) {
+                          setClassroomError(
+                            err instanceof Error ? err.message : 'Không thể tạo lớp học mẫu'
+                          );
+                        }
                       }}
                       className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
                     >
