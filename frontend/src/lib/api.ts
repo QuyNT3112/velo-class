@@ -4,7 +4,10 @@ import type {
   Classroom,
   DocumentComment,
   DocumentItem,
+  GenerateVariantsResponse,
   LeaderboardEntry,
+  QuestionBankItem,
+  QuestionDifficulty,
   Quiz,
   QuizSubmission,
   TokenResponse,
@@ -181,4 +184,67 @@ export const api = {
 
   getClassAnalytics: (token: string, classId: string) =>
     request<ClassAnalytics>(`/analytics/class/${classId}`, {}, token),
+
+  importTexToBank: (
+    token: string,
+    classroomId: string,
+    subject: string,
+    chapter: string,
+    difficulty: QuestionDifficulty,
+    file: File
+  ) => {
+    const form = new FormData();
+    form.append('classroom_id', classroomId);
+    form.append('subject', subject);
+    form.append('chapter', chapter);
+    form.append('difficulty', difficulty);
+    form.append('file', file);
+    return request<{ imported_count: number; items: QuestionBankItem[] }>(
+      '/question-bank/import-tex',
+      { method: 'POST', body: form },
+      token
+    );
+  },
+
+  listQuestionBank: (
+    token: string,
+    classroomId: string,
+    filters?: { subject?: string; chapter?: string; difficulty?: QuestionDifficulty | '' }
+  ) => {
+    const params = new URLSearchParams();
+    if (filters?.subject) params.set('subject', filters.subject);
+    if (filters?.chapter) params.set('chapter', filters.chapter);
+    if (filters?.difficulty) params.set('difficulty', filters.difficulty);
+    const qs = params.toString();
+    return request<QuestionBankItem[]>(
+      `/question-bank/classroom/${classroomId}${qs ? `?${qs}` : ''}`,
+      {},
+      token
+    );
+  },
+
+  deleteQuestionBankItem: (token: string, itemId: string) =>
+    request<void>(`/question-bank/${itemId}`, { method: 'DELETE' }, token),
+
+  generateExamVariants: (
+    token: string,
+    payload: {
+      classroom_id: string;
+      title: string;
+      question_ids?: string[];
+      subject?: string;
+      chapter?: string;
+      difficulty?: QuestionDifficulty | null;
+      num_questions: number;
+      num_variants: number;
+      shuffle_questions: boolean;
+      shuffle_options: boolean;
+      create_live_quizzes: boolean;
+    }
+  ) =>
+    request<GenerateVariantsResponse>(
+      '/question-bank/generate-variants',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
 };

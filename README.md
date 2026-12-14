@@ -18,7 +18,7 @@
 ### Module A: Xác thực & Quản lý lớp học (Python FastAPI)
 - Đăng ký, đăng nhập, làm mới token với **JWT (Access + Refresh token)** và mật khẩu băm PBKDF2-HMAC-SHA256.
 - Phân quyền chặt chẽ (**RBAC**) giữa `INSTRUCTOR` (Giảng viên) và `STUDENT` (Học viên).
-- Tạo lớp học, tự động sinh mã mời (`invite_code`), tham gia lớp bằng mã mời.
+- Tạo lớp học, tự động sinh mã mời (`invite_code`), tham gia nhiều lớp học bằng mã mời, nút **Rời lớp** và bấm logo `VeloClass` để quay về trang chủ danh sách lớp.
 
 ### Module B: Phòng học ảo Thời gian thực (Node.js + Next.js)
 - **Đa camera & Chia sẻ màn hình WebRTC (Tối ưu cho lớp đông):**
@@ -39,6 +39,8 @@
 - **Tải mẫu đề `.tex` chuẩn (`Download .tex Template`):** Giảng viên có thể tải trực tiếp file mẫu `veloclass-quiz-template.tex` ngay tại giao diện Quiz Engine để soạn đề theo đúng cú pháp của hệ thống.
 - **Custom LaTeX Parser:** Bộ phân tích cân bằng ngoặc `{...}` trong `backend-python/app/services/latex_parser.py` xử lý chính xác câu hỏi, `[points=...]`, `\choice{...}{...}`, `\answer{...}`, `\explanation{...}`, công thức lồng nhau (`\frac`, `\left...\right`, `\int`, `\mathbb{Z}`), bỏ qua comment `%` nhưng giữ nguyên `\%`, và báo lỗi chi tiết khi sai cú pháp.
 - **Thi trực tiếp & Chấm điểm tự động:** Đếm ngược thời gian, tự động chấm điểm khi nộp bài, cập nhật **Leaderboard** tức thì và hiển thị lời giải từng bước bằng KaTeX.
+- **Biên dịch TikZ sang SVG (`tikz_compiler.py`):** Tự động biên dịch khối `\begin{tikzpicture}...\end{tikzpicture}` sang `.svg` bằng `pdflatex` + `pdf2svg`/`dvisvgm` (khi máy chủ có bộ TeX) và hiển thị trực tiếp trong câu hỏi, fallback an toàn khi thiếu công cụ TeX.
+- **Ngân hàng câu hỏi & Trộn mã đề tự động (`question_bank.py`, `exam_shuffler.py`):** Nạp câu hỏi từ `.tex` theo môn/chương/độ khó (`EASY`/`MEDIUM`/`HARD`), chọn câu hỏi, trộn thứ tự câu & đáp án `A/B/C/D` (tự cập nhật đáp án đúng) để tạo nhiều mã đề Live Quiz hoặc tải file `.tex` (hỗ trợ xuất `.pdf` khi có `pdflatex`).
 
 ### Module D: Kho tài liệu & Hỏi đáp phân cấp
 - Upload tài liệu/PDF phân theo `module_name` bằng nút chọn file hoặc **kéo thả trực tiếp (Drag & Drop)** nhiều file cùng lúc; xem PDF trực tiếp (`inline`) trên trình duyệt (`<iframe>`) và hỗ trợ **xoá tài liệu** (kèm bình luận & file lưu trữ) dành cho Giảng viên.
@@ -51,7 +53,7 @@
 - **Ghi hình cục bộ:** Ghi lại luồng media hiện tại bằng `MediaRecorder` và tải về file `.webm`.
 
 ### Kiểm thử tự động đã vượt qua
-- **Python (`pytest`):** 4/4 test cases pass — bao gồm kiểm thử thực tế với file `edu-test.tex` (3 câu hỏi, tổng 3.5 điểm) và luồng E2E API.
+- **Python (`pytest`):** 10/10 test cases pass — bao gồm kiểm thử thực tế với file `edu-test.tex`, luồng E2E API, telemetry/analytics pipeline, TikZ-to-SVG compiler (mocked TeX) và Ngân hàng câu hỏi / trộn mã đề.
 - **Node.js (`jest` + `socket.io-client`):** 3/3 test cases pass — kiểm tra Public/Private chat routing, khóa quyền vẽ và dọn dẹp state phòng.
 - **Frontend (`vitest` + `tsc --noEmit` + `next build`):** 4/4 component/flow tests pass, kiểm tra strict TypeScript và build production thành công.
 

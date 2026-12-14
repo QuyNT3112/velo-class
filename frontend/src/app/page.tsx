@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import {
+  ArrowLeft,
   BarChart3,
   BookOpen,
   FileText,
@@ -72,6 +73,7 @@ export default function HomePage() {
   }, [chatOpen, activeTab]);
 
   const [newClassTitle, setNewClassTitle] = useState('');
+  const [creatingClass, setCreatingClass] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [socket, setSocket] = useState<Socket | null>(null);
 
@@ -214,8 +216,13 @@ export default function HomePage() {
 
   const handleCreateClassroom = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!accessToken || !newClassTitle.trim()) return;
+    if (!accessToken) return;
+    if (!newClassTitle.trim()) {
+      setClassroomError('Vui lòng nhập tên lớp học vào ô "New classroom title..." trước khi bấm Create.');
+      return;
+    }
     setClassroomError(null);
+    setCreatingClass(true);
     try {
       const created = await api.createClassroom(
         accessToken,
@@ -226,6 +233,8 @@ export default function HomePage() {
       setNewClassTitle('');
     } catch (err) {
       setClassroomError(err instanceof Error ? err.message : 'Không thể tạo lớp học');
+    } finally {
+      setCreatingClass(false);
     }
   };
 
@@ -240,6 +249,14 @@ export default function HomePage() {
     } catch (err) {
       setClassroomError(err instanceof Error ? err.message : 'Không thể tham gia lớp học');
     }
+  };
+
+  const handleExitClassroom = () => {
+    setActiveClassroom(null);
+    setChatOpen(false);
+    setActiveTab('CLASSROOM');
+    setUnreadPublicCount(0);
+    setLatestChatToast(null);
   };
 
   if (!user || !accessToken) {
@@ -343,12 +360,30 @@ export default function HomePage() {
       <header className="border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-7xl items-center justify-between">
           <div className="flex items-center gap-3">
-            <GraduationCap className="h-6 w-6 text-indigo-600" />
-            <span className="text-lg font-extrabold">VeloClass</span>
+            <button
+              type="button"
+              onClick={handleExitClassroom}
+              className="flex items-center gap-2 rounded-lg px-1 py-0.5 transition hover:opacity-80"
+              title="Về trang chủ (Danh sách lớp học)"
+            >
+              <GraduationCap className="h-6 w-6 text-indigo-600" />
+              <span className="text-lg font-extrabold">VeloClass</span>
+            </button>
             {activeClassroom && (
-              <span className="rounded-full bg-indigo-100 px-3 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                {activeClassroom.title} • Code: {activeClassroom.invite_code}
-              </span>
+              <>
+                <span className="max-w-[240px] truncate whitespace-nowrap rounded-full bg-indigo-100 px-3 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                  {activeClassroom.title} • Code: {activeClassroom.invite_code}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleExitClassroom}
+                  className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  title="Rời lớp học hiện tại để chọn lớp khác"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Rời lớp
+                </button>
+              </>
             )}
           </div>
 
@@ -431,16 +466,21 @@ export default function HomePage() {
                 <form onSubmit={handleCreateClassroom} className="flex gap-2">
                   <input
                     type="text"
+                    required
                     value={newClassTitle}
-                    onChange={(e) => setNewClassTitle(e.target.value)}
+                    onChange={(e) => {
+                      setNewClassTitle(e.target.value);
+                      if (classroomError) setClassroomError(null);
+                    }}
                     placeholder="New classroom title..."
                     className="rounded-lg border border-slate-300 bg-transparent px-3 py-1.5 text-sm dark:border-slate-700"
                   />
                   <button
                     type="submit"
-                    className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-sm font-semibold text-white"
+                    disabled={creatingClass}
+                    className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
                   >
-                    <Plus className="h-4 w-4" /> Create
+                    <Plus className="h-4 w-4" /> {creatingClass ? 'Creating...' : 'Create'}
                   </button>
                 </form>
               ) : (
@@ -489,7 +529,7 @@ export default function HomePage() {
                         try {
                           const created = await api.createClassroom(
                             accessToken,
-                            'Physics 101 — Oscillations & Waves',
+                            'Class 101 — Interactive Room',
                             'Interactive VeloClass Room'
                           );
                           setClassrooms((prev) => [created, ...prev]);

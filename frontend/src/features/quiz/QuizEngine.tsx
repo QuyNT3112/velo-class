@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Award, CheckCircle2, Clock, Download, FileUp, Trophy, XCircle } from 'lucide-react';
 import { MathText } from '@/components/MathText';
+import { QuestionBankPanel } from './QuestionBankPanel';
 import { api } from '@/lib/api';
 import type { LeaderboardEntry, QuestionPublic, QuestionReview, Quiz, QuizSubmission, User } from '@/types';
 
@@ -81,6 +82,7 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
   const [timeLeft, setTimeLeft] = useState<number>(0);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [subTab, setSubTab] = useState<'QUIZZES' | 'BANK'>('QUIZZES');
 
   useEffect(() => {
     if (!initialQuizzes) {
@@ -157,6 +159,26 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
         </div>
         {currentUser.role === 'INSTRUCTOR' && (
           <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-lg bg-slate-100 p-1 text-xs dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => setSubTab('QUIZZES')}
+                className={`rounded-md px-2.5 py-1 font-semibold ${
+                  subTab === 'QUIZZES' ? 'bg-white shadow dark:bg-slate-900' : 'text-slate-500'
+                }`}
+              >
+                Live Quizzes
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('BANK')}
+                className={`rounded-md px-2.5 py-1 font-semibold ${
+                  subTab === 'BANK' ? 'bg-white shadow dark:bg-slate-900' : 'text-slate-500'
+                }`}
+              >
+                Ngân hàng &amp; Trộn đề
+              </button>
+            </div>
             <button
               type="button"
               onClick={handleDownloadTemplate}
@@ -173,6 +195,18 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
           </div>
         )}
       </div>
+
+      {subTab === 'BANK' && currentUser.role === 'INSTRUCTOR' ? (
+        <QuestionBankPanel
+          classroomId={classroomId}
+          token={token}
+          onQuizzesCreated={() => {
+            api.listQuizzes(token, classroomId).then(setQuizzes).catch(() => {});
+            setSubTab('QUIZZES');
+          }}
+        />
+      ) : (
+        <>
 
       {error && (
         <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
@@ -335,6 +369,8 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
           )}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

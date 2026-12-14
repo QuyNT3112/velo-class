@@ -1,5 +1,7 @@
+import re
 from typing import List
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user, require_instructor
@@ -19,6 +21,7 @@ from app.schemas.quiz import (
 from app.services.latex_parser import LaTeXParseError, parse_latex_quiz
 from app.services.storage import StorageService
 from app.services.telemetry import telemetry
+from app.services.tikz_compiler import compile_tikz_blocks, get_tikz_cache_dir
 
 router = APIRouter(prefix="/quizzes", tags=["Quizzes"])
 
@@ -104,13 +107,19 @@ async def upload_tex_quiz(
 
     question_models: List[Question] = []
     for idx, pq in enumerate(parsed.questions):
+        compiled_content = compile_tikz_blocks(pq.content_latex)
+        compiled_explanation = compile_tikz_blocks(pq.explanation_latex)
+        compiled_options = [
+            {"key": opt.key, "text_latex": compile_tikz_blocks(opt.text_latex)}
+            for opt in pq.options
+        ]
         q_model = Question(
             quiz_id=quiz.id,
             order_index=idx,
-            content_latex=pq.content_latex,
-            options=[opt.model_dump() for opt in pq.options],
+            content_latex=compiled_content,
+            options=compiled_options,
             correct_answer=pq.correct_answer,
-            explanation_latex=pq.explanation_latex,
+            explanation_latex=compiled_explanation,
             points=pq.points,
         )
         db.add(q_model)
@@ -122,6 +131,17 @@ async def upload_tex_quiz(
         await db.refresh(qm)
 
     return _build_quiz_response(quiz, question_models)
+
+
+@router.get("/tikz/{svg_filename}")
+async def get_compiled_tikz_svg(svg_filename: str) -> FileResponse:
+    """Serve a compiled TikZ SVG image from the local cache."""
+    if not re.fullmatch(r"[a-f0-9]{24}\.svg", svg_filename):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid SVG filename")
+    svg_path = get_tikz_cache_dir() / svg_filename
+    if not svg_path.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Compiled TikZ SVG not found")
+    return FileResponse(path=str(svg_path), media_type="image/svg+xml")
 
 
 @router.get("/classroom/{classroom_id}", response_model=List[QuizResponse])

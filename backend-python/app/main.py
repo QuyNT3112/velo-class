@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.api.v1.endpoints import analytics, auth, classrooms, documents, quizzes, sessions
+from app.api.v1.endpoints import analytics, auth, classrooms, documents, question_bank, quizzes, sessions
 from app.core.config import get_settings
 from app.core.database import init_db
 
@@ -31,6 +31,7 @@ app.add_middleware(
 app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
 app.include_router(classrooms.router, prefix=settings.API_V1_PREFIX)
 app.include_router(quizzes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(question_bank.router, prefix=settings.API_V1_PREFIX)
 app.include_router(documents.router, prefix=settings.API_V1_PREFIX)
 app.include_router(sessions.router, prefix=settings.API_V1_PREFIX)
 app.include_router(analytics.router, prefix=settings.API_V1_PREFIX)

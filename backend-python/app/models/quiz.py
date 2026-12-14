@@ -11,6 +11,12 @@ class QuizMode(str, enum.Enum):
     HOMEWORK = "HOMEWORK"
 
 
+class QuestionDifficulty(str, enum.Enum):
+    EASY = "EASY"
+    MEDIUM = "MEDIUM"
+    HARD = "HARD"
+
+
 class Quiz(Base):
     """Quiz entity parsed from a .tex file or created by an instructor."""
 
@@ -72,6 +78,29 @@ class SessionArchive(Base):
     summary_markdown: Mapped[str] = mapped_column(Text, default="", nullable=False)
     attendance_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     duration_seconds: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+
+class QuestionBankItem(Base):
+    """Reusable question stored in a classroom's question bank by subject, chapter, and difficulty."""
+
+    __tablename__ = "question_bank_items"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    classroom_id: Mapped[str] = mapped_column(String(36), ForeignKey("classrooms.id"), nullable=False)
+    subject: Mapped[str] = mapped_column(String(128), default="General", nullable=False)
+    chapter: Mapped[str] = mapped_column(String(128), default="Chapter 1", nullable=False)
+    difficulty: Mapped[QuestionDifficulty] = mapped_column(
+        Enum(QuestionDifficulty), default=QuestionDifficulty.MEDIUM, nullable=False
+    )
+    content_latex: Mapped[str] = mapped_column(Text, nullable=False)
+    options: Mapped[list] = mapped_column(JSON, nullable=False)  # [{key: str, text_latex: str}]
+    correct_answer: Mapped[str] = mapped_column(String(16), nullable=False)
+    explanation_latex: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    points: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )

@@ -198,3 +198,35 @@ export interface ClassAnalytics {
   quiz_item_analysis: QuizItemMetric[];
   at_risk_students: AtRiskStudentAlert[];
 }
+
+export type QuestionDifficulty = 'EASY' | 'MEDIUM' | 'HARD';
+
+export interface QuestionBankItem {
+  id: string;
+  classroom_id: string;
+  subject: string;
+  chapter: string;
+  difficulty: QuestionDifficulty;
+  content_latex: string;
+  options: QuizOption[];
+  correct_answer: string;
+  explanation_latex: string;
+  points: number;
+  created_by: string;
+  created_at: string;
+}
+
+export interface GeneratedVariant {
+  variant_code: string;
+  quiz_id?: string | null;
+  answer_key: Record<string, string>;
+  tex_content: string;
+}
+
+export interface GenerateVariantsResponse {
+  title: string;
+  question_count: number;
+  pdf_available: boolean;
+  variants: GeneratedVariant[];
+  combined_tex: string;
+}
