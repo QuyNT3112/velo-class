@@ -33,6 +33,7 @@ export function QuestionBankPanel({
   const [shuffleOptions, setShuffleOptions] = useState(true);
 
   const [importing, setImporting] = useState(false);
+  const [isDraggingImport, setIsDraggingImport] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [result, setResult] = useState<GenerateVariantsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,9 +55,11 @@ export function QuestionBankPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [classroomId, token, filterSubject, filterDifficulty]);
 
-  const handleImportTex = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const importTexFile = async (file: File) => {
+    if (!file.name.toLowerCase().endsWith('.tex')) {
+      setError('Chỉ hỗ trợ file định dạng .tex');
+      return;
+    }
     setImporting(true);
     setError(null);
     try {
@@ -66,8 +69,14 @@ export function QuestionBankPanel({
       setError(err instanceof Error ? err.message : 'Import .tex thất bại');
     } finally {
       setImporting(false);
-      e.target.value = '';
     }
+  };
+
+  const handleImportTex = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await importTexFile(file);
+    e.target.value = '';
   };
 
   const handleDeleteItem = async (id: string) => {
@@ -141,8 +150,33 @@ export function QuestionBankPanel({
       )}
 
       {/* Import .tex into Question Bank */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-        <h3 className="mb-3 text-sm font-bold">1. Nạp câu hỏi từ file .tex vào Ngân hàng</h3>
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setIsDraggingImport(true);
+        }}
+        onDragLeave={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setIsDraggingImport(false);
+        }}
+        onDrop={async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setIsDraggingImport(false);
+          const file = e.dataTransfer.files?.[0];
+          if (file) await importTexFile(file);
+        }}
+        className={`rounded-xl border bg-white p-4 transition dark:bg-slate-900 ${
+          isDraggingImport
+            ? 'border-indigo-500 ring-2 ring-indigo-500/30'
+            : 'border-slate-200 dark:border-slate-800'
+        }`}
+      >
+        <h3 className="mb-3 text-sm font-bold">
+          1. Nạp câu hỏi từ file .tex vào Ngân hàng (kéo thả hoặc chọn file)
+        </h3>
         <div className="grid gap-2 sm:grid-cols-4">
           <input
             type="text"

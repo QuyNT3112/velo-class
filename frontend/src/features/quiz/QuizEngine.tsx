@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Award, CheckCircle2, Clock, Download, FileUp, Trophy, XCircle } from 'lucide-react';
 import { MathText } from '@/components/MathText';
 import { QuestionBankPanel } from './QuestionBankPanel';
@@ -83,6 +83,20 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [subTab, setSubTab] = useState<'QUIZZES' | 'BANK'>('QUIZZES');
+  const [isDraggingTex, setIsDraggingTex] = useState(false);
+  const dragCounterRef = useRef(0);
+
+  useEffect(() => {
+    const preventBrowserFileDrop = (e: DragEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('dragover', preventBrowserFileDrop);
+    window.addEventListener('drop', preventBrowserFileDrop);
+    return () => {
+      window.removeEventListener('dragover', preventBrowserFileDrop);
+      window.removeEventListener('drop', preventBrowserFileDrop);
+    };
+  }, []);
 
   useEffect(() => {
     if (!initialQuizzes) {
@@ -108,9 +122,11 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
     URL.revokeObjectURL(url);
   };
 
-  const handleUploadTex = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const uploadTexFile = async (file: File) => {
+    if (!file.name.toLowerCase().endsWith('.tex')) {
+      setError('Chỉ hỗ trợ file định dạng .tex');
+      return;
+    }
     setUploading(true);
     setError(null);
     try {
@@ -124,6 +140,52 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
       setError(err instanceof Error ? err.message : 'Failed to parse .tex file');
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleUploadTex = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await uploadTexFile(file);
+    e.target.value = '';
+  };
+
+  const handleTexDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
+    if (currentUser.role !== 'INSTRUCTOR' || subTab !== 'QUIZZES') return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current += 1;
+    setIsDraggingTex(true);
+  };
+
+  const handleTexDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect =
+        currentUser.role === 'INSTRUCTOR' && subTab === 'QUIZZES' ? 'copy' : 'none';
+    }
+  };
+
+  const handleTexDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    if (currentUser.role !== 'INSTRUCTOR' || subTab !== 'QUIZZES') return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+    if (dragCounterRef.current === 0) {
+      setIsDraggingTex(false);
+    }
+  };
+
+  const handleTexDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    if (currentUser.role !== 'INSTRUCTOR' || subTab !== 'QUIZZES') return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current = 0;
+    setIsDraggingTex(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      await uploadTexFile(file);
     }
   };
 
@@ -149,7 +211,13 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
   };
 
   return (
-    <div className="space-y-4">
+    <div
+      onDragEnter={handleTexDragEnter}
+      onDragOver={handleTexDragOver}
+      onDragLeave={handleTexDragLeave}
+      onDrop={handleTexDrop}
+      className="space-y-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <div>
           <h2 className="text-base font-bold">LaTeX-to-Interactive Quiz Engine</h2>
@@ -212,6 +280,29 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
         <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
           {error}
         </div>
+      )}
+
+      {currentUser.role === 'INSTRUCTOR' && (
+        <label
+          className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-5 text-center text-xs transition ${
+            isDraggingTex
+              ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
+              : 'border-slate-300 bg-white text-slate-500 hover:border-indigo-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/40'
+          }`}
+        >
+          <FileUp className="mb-1.5 h-5 w-5 text-indigo-500" />
+          <span className="font-semibold">
+            {uploading
+              ? 'Đang phân tích file .tex...'
+              : isDraggingTex
+                ? 'Thả file .tex vào đây để tạo đề thi'
+                : 'Kéo thả file .tex vào đây hoặc bấm để chọn đề thi'}
+          </span>
+          <span className="mt-0.5 text-[11px] text-slate-400">
+            Hỗ trợ câu hỏi LaTeX, KaTeX và hình vẽ TikZ
+          </span>
+          <input type="file" accept=".tex" onChange={handleUploadTex} className="hidden" />
+        </label>
       )}
 
       <div className="grid gap-4 lg:grid-cols-3">
