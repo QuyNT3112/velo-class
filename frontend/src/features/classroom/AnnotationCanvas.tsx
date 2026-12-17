@@ -219,13 +219,13 @@ export function AnnotationCanvas({ roomId, userRole, socket }: AnnotationCanvasP
         className={`absolute inset-0 h-full w-full ${canDraw ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'}`}
       />
 
-      {/* Pen Mode Toggle Button (Always visible in top-right corner) */}
+      {/* Pen Mode Toggle Button (positioned below Zoom/Fullscreen controls in top-right) */}
       <button
         type="button"
         onClick={() => setDrawingMode((v) => !v)}
         disabled={!hasPermission}
         title={drawingMode ? 'Tắt chế độ vẽ' : 'Bật bút vẽ lên màn hình'}
-        className={`pointer-events-auto absolute right-3 top-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold shadow-lg transition ${
+        className={`pointer-events-auto absolute right-3 top-14 z-20 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold shadow-lg transition ${
           drawingMode
             ? 'bg-indigo-600 text-white ring-2 ring-indigo-300'
             : 'bg-slate-900/85 text-slate-100 hover:bg-slate-800 border border-slate-700'
@@ -237,7 +237,7 @@ export function AnnotationCanvas({ roomId, userRole, socket }: AnnotationCanvasP
 
       {/* Floating Annotation Toolbar (shown when Pen button is toggled ON) */}
       {drawingMode && (
-        <div className="pointer-events-auto absolute bottom-3 left-1/2 flex w-max max-w-[95%] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/95 px-3 py-1.5 text-white shadow-xl backdrop-blur">
+        <div className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex w-max max-w-[95%] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/95 px-3 py-1.5 text-white shadow-xl backdrop-blur">
         {tools.map((t) => (
           <button
             key={t.id}
