@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   BarChart3,
   BookOpen,
+  ClipboardCheck,
   FileText,
   GraduationCap,
   LogOut,
@@ -23,6 +24,7 @@ import { DualChatPanel } from '@/features/classroom/DualChatPanel';
 import { QuizEngine } from '@/features/quiz/QuizEngine';
 import { DocumentHub } from '@/features/documents/DocumentHub';
 import { InstructorInsights } from '@/features/analytics/InstructorInsights';
+import { AttendancePanel } from '@/features/attendance/AttendancePanel';
 import type {
   ActivePoll,
   CanvasStroke,
@@ -49,7 +51,9 @@ export default function HomePage() {
 
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
   const [activeClassroom, setActiveClassroom] = useState<Classroom | null>(null);
-  const [activeTab, setActiveTab] = useState<'CLASSROOM' | 'QUIZZES' | 'DOCUMENTS' | 'ANALYTICS'>('CLASSROOM');
+  const [activeTab, setActiveTab] = useState<
+    'CLASSROOM' | 'QUIZZES' | 'DOCUMENTS' | 'ANALYTICS' | 'ATTENDANCE'
+  >('CLASSROOM');
   const [chatOpen, setChatOpen] = useState(false);
   const [unreadPublicCount, setUnreadPublicCount] = useState(0);
   const [latestChatToast, setLatestChatToast] = useState<{
@@ -428,6 +432,17 @@ export default function HomePage() {
                     <BarChart3 className="h-3.5 w-3.5" /> Insights
                   </button>
                 )}
+                {user.role === 'INSTRUCTOR' && activeClassroom.instructor_id === user.id && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('ATTENDANCE')}
+                    className={`flex items-center gap-1 rounded-md px-3 py-1 ${
+                      activeTab === 'ATTENDANCE' ? 'bg-white shadow dark:bg-slate-900' : ''
+                    }`}
+                  >
+                    <ClipboardCheck className="h-3.5 w-3.5" /> Điểm danh
+                  </button>
+                )}
               </div>
             )}
 
@@ -593,6 +608,10 @@ export default function HomePage() {
           <QuizEngine classroomId={activeClassroom.id} token={accessToken} currentUser={user} />
         ) : activeTab === 'DOCUMENTS' ? (
           <DocumentHub classroomId={activeClassroom.id} token={accessToken} currentUser={user} />
+        ) : activeTab === 'ATTENDANCE' &&
+          user.role === 'INSTRUCTOR' &&
+          activeClassroom.instructor_id === user.id ? (
+          <AttendancePanel classroomId={activeClassroom.id} token={accessToken} />
         ) : (
           <InstructorInsights classroomId={activeClassroom.id} token={accessToken} />
         )}

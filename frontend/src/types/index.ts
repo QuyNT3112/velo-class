@@ -252,3 +252,53 @@ export interface MemberSubmissionDetail {
   submitted_at: string;
   details: MemberAnswerDetail[];
 }
+
+export interface AttendanceInterval {
+  id: string;
+  joined_at: string;
+  left_at: string | null;
+  duration_seconds: number;
+}
+
+export interface SessionStudentAttendance {
+  student_id: string;
+  student_name: string;
+  student_email: string;
+  first_joined_at: string;
+  last_left_at: string | null;
+  attended_seconds: number;
+  attendance_percentage: number;
+  is_present: boolean;
+  logs: AttendanceInterval[];
+}
+
+export interface ClassSessionAttendance {
+  id: string;
+  classroom_id: string;
+  instructor_id: string;
+  started_at: string;
+  ended_at: string | null;
+  duration_seconds: number;
+  status: 'ACTIVE' | 'ENDED';
+  students: SessionStudentAttendance[];
+}
+
+export interface StudentAttendanceSummary {
+  student_id: string;
+  student_name: string;
+  student_email: string;
+  attended_sessions_count: number;
+  total_ended_sessions: number;
+  total_attended_seconds: number;
+  latest_joined_at: string | null;
+  latest_left_at: string | null;
+}
+
+export interface ClassroomAttendanceOverview {
+  classroom_id: string;
+  threshold_percentage: number;
+  total_sessions: number;
+  total_ended_sessions: number;
+  student_summary: StudentAttendanceSummary[];
+  sessions: ClassSessionAttendance[];
+}

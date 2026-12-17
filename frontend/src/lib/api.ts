@@ -2,6 +2,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import type {
   ClassAnalytics,
   Classroom,
+  ClassroomAttendanceOverview,
   DocumentComment,
   DocumentItem,
   GenerateVariantsResponse,
@@ -252,4 +253,7 @@ export const api = {
       { method: 'POST', body: JSON.stringify(payload) },
       token
     ),
+
+  getClassroomAttendance: (token: string, classroomId: string) =>
+    request<ClassroomAttendanceOverview>(`/attendance/classroom/${classroomId}`, {}, token),
 };

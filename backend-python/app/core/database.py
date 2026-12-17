@@ -23,6 +23,6 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 async def init_db() -> None:
     """Create database tables if they do not exist."""
-    from app.models import user, classroom, quiz, document  # noqa: F401
+    from app.models import attendance, classroom, document, quiz, user  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

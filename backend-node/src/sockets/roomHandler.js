@@ -1,4 +1,5 @@
 const { emitTelemetry } = require('../telemetry/producer');
+const { reportAttendanceEvent } = require('../services/attendanceClient');
 
 /**
  * Handles room lifecycle, hand-raise queue, live quick polls,
@@ -14,6 +15,28 @@ function registerRoomHandler(io, socket, store) {
 
     const participant = store.addParticipant(roomId, socket.id, user);
     const room = store.getOrCreateRoom(roomId);
+
+    // Report attendance to Python Core API (start session on instructor join, check-in students)
+    const userRole = user.role === 'INSTRUCTOR' ? 'INSTRUCTOR' : 'STUDENT';
+    reportAttendanceEvent({
+      classroomId: roomId,
+      userId: user.userId,
+      role: userRole,
+      action: 'join',
+    }).then(() => {
+      if (userRole === 'INSTRUCTOR') {
+        for (const p of room.participants.values()) {
+          if (p.role !== 'INSTRUCTOR' && p.userId !== user.userId) {
+            reportAttendanceEvent({
+              classroomId: roomId,
+              userId: p.userId,
+              role: 'STUDENT',
+              action: 'join',
+            });
+          }
+        }
+      }
+    });
     emitTelemetry('veloclass.classroom.events', {
       eventType: 'user_joined_room',
       classId: roomId,
@@ -255,6 +278,19 @@ function handleDisconnect(io, socket, store) {
   socket.data.roomId = null;
 
   if (removed) {
+    const currentRoom = store.rooms.get(roomId);
+    const stillInRoom =
+      currentRoom &&
+      Array.from(currentRoom.participants.values()).some((p) => p.userId === removed.userId);
+    if (!stillInRoom) {
+      reportAttendanceEvent({
+        classroomId: roomId,
+        userId: removed.userId,
+        role: removed.role === 'INSTRUCTOR' ? 'INSTRUCTOR' : 'STUDENT',
+        action: 'leave',
+      });
+    }
+
     emitTelemetry('veloclass.classroom.events', {
       eventType: 'user_left_room',
       classId: roomId,
