@@ -19,6 +19,8 @@ from app.schemas.quiz import (
     QuizResponse,
     QuizSubmissionResponse,
     QuizSubmitRequest,
+    StudyCheckRequest,
+    StudyCheckResponse,
 )
 from app.services.latex_parser import LaTeXParseError, parse_latex_quiz
 from app.services.storage import StorageService
@@ -368,3 +370,32 @@ async def list_quiz_submissions_for_instructor(
         )
 
     return results
+
+
+@router.post("/{quiz_id}/study-check", response_model=StudyCheckResponse)
+async def study_check_question(
+    quiz_id: str,
+    payload: StudyCheckRequest,
+    _: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> StudyCheckResponse:
+    """Check a single question immediately for Quizlet-style flashcard study mode."""
+    q_res = await db.execute(
+        select(Question).where(
+            Question.id == payload.question_id,
+            Question.quiz_id == quiz_id,
+        )
+    )
+    question = q_res.scalar_one_or_none()
+    if not question:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found in quiz")
+
+    selected = payload.selected_answer.strip().upper()
+    correct = question.correct_answer.strip().upper()
+    return StudyCheckResponse(
+        question_id=question.id,
+        selected_answer=selected,
+        correct_answer=correct,
+        is_correct=(selected == correct),
+        explanation_latex=question.explanation_latex or "",
+    )

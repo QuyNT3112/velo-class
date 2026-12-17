@@ -116,3 +116,16 @@ class SessionArchiveResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class StudyCheckRequest(BaseModel):
+    question_id: str
+    selected_answer: str
+
+
+class StudyCheckResponse(BaseModel):
+    question_id: str
+    selected_answer: str
+    correct_answer: str
+    is_correct: bool
+    explanation_latex: str = ""

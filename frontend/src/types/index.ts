@@ -302,3 +302,11 @@ export interface ClassroomAttendanceOverview {
   student_summary: StudentAttendanceSummary[];
   sessions: ClassSessionAttendance[];
 }
+
+export interface StudyCheckResult {
+  question_id: string;
+  selected_answer: string;
+  correct_answer: string;
+  is_correct: boolean;
+  explanation_latex: string;
+}

@@ -12,6 +12,7 @@ import type {
   QuestionDifficulty,
   Quiz,
   QuizSubmission,
+  StudyCheckResult,
   TokenResponse,
   UserRole,
 } from '@/types';
@@ -256,4 +257,19 @@ export const api = {
 
   getClassroomAttendance: (token: string, classroomId: string) =>
     request<ClassroomAttendanceOverview>(`/attendance/classroom/${classroomId}`, {}, token),
+
+  studyCheckQuestion: (
+    token: string,
+    quizId: string,
+    questionId: string,
+    selectedAnswer: string
+  ) =>
+    request<StudyCheckResult>(
+      `/quizzes/${quizId}/study-check`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ question_id: questionId, selected_answer: selectedAnswer }),
+      },
+      token
+    ),
 };

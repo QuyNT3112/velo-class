@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { MathText } from '@/components/MathText';
 import { QuestionBankPanel } from './QuestionBankPanel';
+import { QuizletStudyMode } from './QuizletStudyMode';
 import { api } from '@/lib/api';
 import type {
   LeaderboardEntry,
@@ -104,7 +105,7 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
   const [uploading, setUploading] = useState(false);
   const [timeLimitMinutes, setTimeLimitMinutes] = useState<number>(15);
   const [error, setError] = useState<string | null>(null);
-  const [subTab, setSubTab] = useState<'QUIZZES' | 'BANK'>('QUIZZES');
+  const [subTab, setSubTab] = useState<'QUIZZES' | 'QUIZLET' | 'BANK'>('QUIZZES');
   const [isDraggingTex, setIsDraggingTex] = useState(false);
   const dragCounterRef = useRef(0);
 
@@ -271,18 +272,27 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
             Upload a <code>.tex</code> file to generate KaTeX-rendered quizzes with auto-grading
           </p>
         </div>
-        {currentUser.role === 'INSTRUCTOR' && (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-lg bg-slate-100 p-1 text-xs dark:bg-slate-800">
-              <button
-                type="button"
-                onClick={() => setSubTab('QUIZZES')}
-                className={`rounded-md px-2.5 py-1 font-semibold ${
-                  subTab === 'QUIZZES' ? 'bg-white shadow dark:bg-slate-900' : 'text-slate-500'
-                }`}
-              >
-                Live Quizzes
-              </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg bg-slate-100 p-1 text-xs dark:bg-slate-800">
+            <button
+              type="button"
+              onClick={() => setSubTab('QUIZZES')}
+              className={`rounded-md px-2.5 py-1 font-semibold ${
+                subTab === 'QUIZZES' ? 'bg-white shadow dark:bg-slate-900' : 'text-slate-500'
+              }`}
+            >
+              Live Quizzes
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('QUIZLET')}
+              className={`rounded-md px-2.5 py-1 font-semibold ${
+                subTab === 'QUIZLET' ? 'bg-white shadow dark:bg-slate-900' : 'text-slate-500'
+              }`}
+            >
+              Thẻ học Quizlet
+            </button>
+            {currentUser.role === 'INSTRUCTOR' && (
               <button
                 type="button"
                 onClick={() => setSubTab('BANK')}
@@ -292,7 +302,10 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
               >
                 Ngân hàng &amp; Trộn đề
               </button>
-            </div>
+            )}
+          </div>
+          {currentUser.role === 'INSTRUCTOR' && (
+            <>
             <label className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
               <Clock className="h-3.5 w-3.5 text-amber-500" />
               <span>Thời gian:</span>
@@ -320,11 +333,14 @@ export function QuizEngine({ classroomId, token, currentUser, initialQuizzes }: 
               {uploading ? 'Parsing .tex...' : 'Upload .tex Quiz'}
               <input type="file" accept=".tex" onChange={handleUploadTex} className="hidden" />
             </label>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
 
-      {subTab === 'BANK' && currentUser.role === 'INSTRUCTOR' ? (
+      {subTab === 'QUIZLET' ? (
+        <QuizletStudyMode quizzes={quizzes} token={token} />
+      ) : subTab === 'BANK' && currentUser.role === 'INSTRUCTOR' ? (
         <QuestionBankPanel
           classroomId={classroomId}
           token={token}
